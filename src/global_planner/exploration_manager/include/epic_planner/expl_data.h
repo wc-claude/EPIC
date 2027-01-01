@@ -2,7 +2,7 @@
 
 #include <Eigen/Eigen>
 #include <pointcloud_topo/graph.h>
-#include <traj_utils/PolyTraj.h>
+#include <traj_utils/msg/poly_traj.hpp>
 #include <vector>
 using Eigen::Vector3d;
 using std::vector;
@@ -22,8 +22,8 @@ struct FSMData {
 
   Eigen::Vector3d start_pt_, start_vel_, start_acc_, start_yaw_; // start state
   vector<Eigen::Vector3d> start_poss;
-  traj_utils::PolyTraj newest_traj_;
-  traj_utils::PolyTraj newest_yaw_traj_;
+  traj_utils::msg::PolyTraj newest_traj_;
+  traj_utils::msg::PolyTraj newest_yaw_traj_;
 };
 
 struct FSMParam {

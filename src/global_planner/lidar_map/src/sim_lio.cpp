@@ -12,7 +12,7 @@ lidar-odometry.
 If you need to integrate EPIC with Lidar SLAM algorithm and shares
 memory, thread mutual exclusion should be noted.
 */
-#include "visualization_msgs/Marker.h"
+#include <visualization_msgs/msg/marker.hpp>
 #include <lidar_map/lidar_map.h>
 #include <pcl/filters/voxel_grid.h>
 namespace fast_planner {
@@ -54,8 +54,8 @@ void LIOInterface::boxSearch(const Eigen::Vector3f &min_bd,
   ikd_Tree_map.Box_Search(boxpoint, pts);
 }
 void LIOInterface::updateCloudMapOdometry(
-    const sensor_msgs::PointCloud2ConstPtr &msg,
-    const nav_msgs::Odometry::ConstPtr &odom_) {
+    const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg,
+    const nav_msgs::msg::Odometry::ConstSharedPtr &odom_) {
   ld_->map_update = true;
   static Eigen::Vector3f last_lidar_pose(0, 0, 0);
   Eigen::Vector3f lidar_pos_(odom_->pose.pose.position.x,
@@ -77,7 +77,7 @@ void LIOInterface::updateCloudMapOdometry(
                   q_y;
 
   pcl::fromROSMsg(*msg, ld_->lidar_cloud_);
-  ros::Time start = ros::Time::now();
+  rclcpp::Time start = epic_ros::now();
   // PointVector pcl_map = points.points;
   pcl::VoxelGrid<pcl::PointXYZ> vg;
   vg.setLeafSize(0.1, 0.1, 0.1);
@@ -98,7 +98,7 @@ void LIOInterface::updateCloudMapOdometry(
   } else {
     this->ikd_Tree_map.Add_Points(pcl_map, true);
   }
-  ros::Time ikd_update_end_stamp = ros::Time::now();
+  rclcpp::Time ikd_update_end_stamp = epic_ros::now();
 }
 
 } // namespace fast_planner

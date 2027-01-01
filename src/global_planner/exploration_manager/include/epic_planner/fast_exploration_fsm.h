@@ -14,18 +14,21 @@
 #include <epic_planner/fast_exploration_manager.h>
 #include <iostream>
 #include <memory>
-#include <nav_msgs/Odometry.h>
-#include <nav_msgs/Path.h>
+#include <message_filters/pass_through.h>
+#include <message_filters/sync_policies/approximate_time.h>
+#include <message_filters/synchronizer.h>
+#include <nav_msgs/msg/odometry.hpp>
+#include <nav_msgs/msg/path.hpp>
 #include <pointcloud_topo/graph_visualizer.hpp>
-#include <quadrotor_msgs/TakeoffLand.h>
-#include <ros/ros.h>
-#include <sensor_msgs/BatteryState.h>
-#include <std_msgs/Bool.h>
-#include <std_msgs/Empty.h>
+#include <quadrotor_msgs/msg/takeoff_land.hpp>
+#include <epic_ros/epic_ros.hpp>
+#include <sensor_msgs/msg/battery_state.hpp>
+#include <std_msgs/msg/bool.hpp>
+#include <std_msgs/msg/empty.hpp>
 #include <string>
 #include <thread>
 #include <vector>
-#include <visualization_msgs/Marker.h>
+#include <visualization_msgs/msg/marker.hpp>
 
 using Eigen::Vector3d;
 using std::shared_ptr;
@@ -36,7 +39,6 @@ using std::vector;
 namespace fast_planner {
 class FastPlannerManager;
 class FastExplorationManager;
-class PlanningVisualization;
 struct FSMParam;
 struct FSMData;
 
@@ -47,7 +49,6 @@ private:
   /* planning utils */
   shared_ptr<FastPlannerManager> planner_manager_;
   shared_ptr<FastExplorationManager> expl_manager_;
-  shared_ptr<PlanningVisualization> visualization_;
 
   shared_ptr<FSMParam> fp_;
   shared_ptr<FSMData> fd_;
@@ -56,37 +57,44 @@ private:
   bool classic_;
 
   /* ROS utils */
-  ros::NodeHandle node_;
-  ros::Timer exec_timer_, global_path_update_timer_;
-  ros::Subscriber trigger_sub_, map_update_sub_, battary_sub_;
-  ros::Publisher stop_pub_, new_pub_, replan_pub_, poly_traj_pub_, heartbeat_pub_, time_cost_pub_, poly_yaw_traj_pub_, static_pub_, state_pub_,
-  land_pub_;
+  rclcpp::Node::SharedPtr node_;
+  rclcpp::TimerBase::SharedPtr exec_timer_, global_path_update_timer_;
+  rclcpp::SubscriptionBase::SharedPtr trigger_sub_, map_update_sub_, battary_sub_;
+  rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr replan_pub_;
+  rclcpp::Publisher<traj_utils::msg::PolyTraj>::SharedPtr poly_traj_pub_;
+  rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr heartbeat_pub_;
+  rclcpp::Publisher<std_msgs::msg::Float32>::SharedPtr time_cost_pub_;
+  rclcpp::Publisher<traj_utils::msg::PolyTraj>::SharedPtr poly_yaw_traj_pub_;
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr static_pub_;
+  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr state_pub_;
+  rclcpp::Publisher<quadrotor_msgs::msg::TakeoffLand>::SharedPtr land_pub_;
   double total_time_;
 
   /*cloud odom callback*/
-  typedef message_filters::sync_policies::ApproximateTime<sensor_msgs::PointCloud2, nav_msgs::Odometry> SyncPolicyCloudOdom;
+  typedef message_filters::sync_policies::ApproximateTime<sensor_msgs::msg::PointCloud2, nav_msgs::msg::Odometry> SyncPolicyCloudOdom;
   typedef shared_ptr<message_filters::Synchronizer<SyncPolicyCloudOdom>> SynchronizerCloudOdom;
 
   SynchronizerCloudOdom sync_cloud_odom_;
-  shared_ptr<message_filters::Subscriber<sensor_msgs::PointCloud2>> cloud_sub_;
-  shared_ptr<message_filters::Subscriber<nav_msgs::Odometry>> odom_sub_;
-  void CloudOdomCallback(const sensor_msgs::PointCloud2ConstPtr &msg, const nav_msgs::Odometry::ConstPtr &odom_);
+  message_filters::PassThrough<sensor_msgs::msg::PointCloud2> cloud_feed_;
+  message_filters::PassThrough<nav_msgs::msg::Odometry> odom_feed_;
+  rclcpp::SubscriptionBase::SharedPtr cloud_sub_, odom_sub_;
+  void CloudOdomCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg, const nav_msgs::msg::Odometry::ConstSharedPtr &odom_);
 
   /* helper functions */
   int callExplorationPlanner();
   void transitState(EXPL_STATE new_state, string pos_call, bool red = false);
-  void battaryCallback(const sensor_msgs::BatteryStateConstPtr &msg);
+  void battaryCallback(const sensor_msgs::msg::BatteryState::ConstSharedPtr &msg);
   /* ROS functions */
-  void FSMCallback(const ros::TimerEvent &e);
-  // void PlannerDebugFSMCallback(const ros::TimerEvent &e);
-  void safetyCallback(const ros::TimerEvent &e);
+  void FSMCallback();
+  // void PlannerDebugFSMCallback();
+  void safetyCallback();
   void updateTopoAndGlobalPath();
-  void globalPathUpdateCallback(const ros::TimerEvent &e);
-  void triggerCallback(const nav_msgs::PathConstPtr &msg);
-  void odometryCallback(const nav_msgs::OdometryConstPtr &msg);
+  void globalPathUpdateCallback();
+  void triggerCallback(const nav_msgs::msg::Path::ConstSharedPtr &msg);
+  void odometryCallback(const nav_msgs::msg::Odometry::ConstSharedPtr &msg);
   void stopTraj();
 
-  // void goal_cb(const geometry_msgs::PoseStamped::ConstPtr &msg);
+  // void goal_cb(const geometry_msgs::msg::PoseStamped::ConstSharedPtr &msg);
   void visualize();
   void pubState();
 
@@ -95,7 +103,7 @@ public:
 
   ~FastExplorationFSM() {}
 
-  void init(ros::NodeHandle &nh, FastExplorationManager::Ptr &explorer);
+  void init(const rclcpp::Node::SharedPtr &nh, FastExplorationManager::Ptr &explorer);
 
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 };

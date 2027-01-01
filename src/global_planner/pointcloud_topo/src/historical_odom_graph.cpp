@@ -71,7 +71,7 @@ void TopoGraph::updateHistoricalOdoms() {
     } else if (!hodom->is_history_odom_node_ && nbr->is_history_odom_node_) {
       swap(hodom, nbr);
     } else {
-      ROS_ERROR("err 1328");
+      RCLCPP_ERROR(epic_ros::logger(), "err 1328");
       exit(0);
     }
     vector<Eigen::Vector3f> path = hodom->paths_[nbr];
@@ -104,7 +104,7 @@ void TopoGraph::updateHistoricalOdoms() {
       elem.insert = true;
       elem.path = path;
     } else if (res == ParallelBubbleAstar::REACH_END && !parallel_bubble_astar_->collisionCheck_shortenPath(path)) {
-      ROS_ERROR("err 104");
+      RCLCPP_ERROR(epic_ros::logger(), "err 104");
       exit(1);
     } else {
       elem.insert = false;

@@ -1,26 +1,26 @@
 #ifndef _UNIT_SPHERE_H
 #define _UNIT_SPHERE_H
-#include "std_msgs/Empty.h"
+#include <std_msgs/msg/empty.hpp>
 #include "lidar_map/ikd_Tree.h"
 #include <Eigen/Eigen>
 #include <Eigen/StdVector>
-#include <geometry_msgs/PoseStamped.h>
+#include <geometry_msgs/msg/pose_stamped.hpp>
 #include <memory>
 #include <message_filters/subscriber.h>
 #include <message_filters/sync_policies/approximate_time.h>
 #include <message_filters/sync_policies/exact_time.h>
 #include <message_filters/time_synchronizer.h>
-#include <nav_msgs/Odometry.h>
+#include <nav_msgs/msg/odometry.hpp>
 #include <omp.h>
 #include <opencv2/opencv.hpp>
 #include <pcl/point_cloud.h>
 #include <pcl/point_types.h>
 #include <pcl/range_image/range_image.h>
 #include <pcl_conversions/pcl_conversions.h>
-#include <ros/ros.h>
-#include <sensor_msgs/Image.h>
-#include <sensor_msgs/PointCloud2.h>
-#include <std_msgs/Float32.h>
+#include <epic_ros/epic_ros.hpp>
+#include <sensor_msgs/msg/image.hpp>
+#include <sensor_msgs/msg/point_cloud2.hpp>
+#include <std_msgs/msg/float32.hpp>
 using PointType = pcl::PointXYZ;
 using PointVector = KD_TREE<PointType>::PointVector;
 using namespace std;
@@ -46,7 +46,7 @@ public:
   typedef std::shared_ptr<LIOInterface> Ptr;
   LIOInterface();
   ~LIOInterface();
-  void init(ros::NodeHandle &nh);
+  void init(const rclcpp::Node::SharedPtr &nh);
   bool IsInBox(const Eigen::Vector3f &pos);
   bool IsInBox(const PointType &pos);
   bool IsInMap(const Eigen::Vector3f &pos);
@@ -58,21 +58,20 @@ public:
   void KNN(const PointType &pt, int k, PointVector &pts, vector<float> &dis);
   void boxSearch(const Eigen::Vector3f &min, const Eigen::Vector3f &max,
                  PointVector &pts);
-  void updateCloudMapOdometry(const sensor_msgs::PointCloud2ConstPtr &msg,
-                              const nav_msgs::Odometry::ConstPtr &odom_);
+  void updateCloudMapOdometry(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg,
+                              const nav_msgs::msg::Odometry::ConstSharedPtr &odom_);
   unique_ptr<LIOInterfaceParam> lp_;
   unique_ptr<LIOInterfaceData> ld_;
 
 private:
   typedef message_filters::sync_policies::ApproximateTime<
-      sensor_msgs::PointCloud2, nav_msgs::Odometry>
+      sensor_msgs::msg::PointCloud2, nav_msgs::msg::Odometry>
       SyncPolicyCloudOdom;
   typedef shared_ptr<message_filters::Synchronizer<SyncPolicyCloudOdom>>
       SynchronizerCloudOdom;
-  shared_ptr<message_filters::Subscriber<sensor_msgs::PointCloud2>> cloud_sub_;
-  shared_ptr<message_filters::Subscriber<nav_msgs::Odometry>> odom_sub_;
+  shared_ptr<message_filters::Subscriber<sensor_msgs::msg::PointCloud2>> cloud_sub_;
+  shared_ptr<message_filters::Subscriber<nav_msgs::msg::Odometry>> odom_sub_;
   SynchronizerCloudOdom sync_cloud_odom_;
-  ros::Publisher update_trigger_puber_;
 
   KD_TREE<PointType> ikd_Tree_map;
 

@@ -14,7 +14,7 @@ void debug_exit(const std::string &location) {
   exit(0);
 }
 
-void TopoGraph::init(ros::NodeHandle &nh, LIOInterface::Ptr &lidar_map, ParallelBubbleAstar::Ptr &parallel_bubble_astar) {
+void TopoGraph::init(const rclcpp::Node::SharedPtr &nh, LIOInterface::Ptr &lidar_map, ParallelBubbleAstar::Ptr &parallel_bubble_astar) {
   lidar_map_interface_ = lidar_map;
 
   min_bd = lidar_map_interface_->lp_->global_box_min_boundary_;
@@ -25,21 +25,21 @@ void TopoGraph::init(ros::NodeHandle &nh, LIOInterface::Ptr &lidar_map, Parallel
   odom_node_->is_viewpoint_ = true;
   // 分区，初始化regions_arr_
   // 10m * 10m * 2m ==> 0.315 * 0.315 * 0.5
-  nh = nh;
-  nh.param("bubble_topo/min_x", min_x_, 0.0);
-  nh.param("bubble_topo/min_y", min_y_, 0.0);
-  nh.param("bubble_topo/min_z", min_z_, 0.0);
-  nh.param("bubble_topo/init_region_size_x", init_region_size_x_, 0.0);
-  nh.param("bubble_topo/init_region_size_y", init_region_size_y_, 0.0);
-  nh.param("bubble_topo/init_region_size_z", init_region_size_z_, 0.0);
-  nh.param("bubble_topo/bubble_min_radius", bubble_min_radius_, 0.5);
-  nh.param("bubble_topo/frontier_bubble_min_radius", frt_bubble_radius_, 0.5);
-  nh.param("bubble_topo/cube_discrete_size", cube_discrete_size, 0.3);
+  this->nh = nh;
+  epic_ros::param(nh, "bubble_topo.min_x", min_x_, 0.0);
+  epic_ros::param(nh, "bubble_topo.min_y", min_y_, 0.0);
+  epic_ros::param(nh, "bubble_topo.min_z", min_z_, 0.0);
+  epic_ros::param(nh, "bubble_topo.init_region_size_x", init_region_size_x_, 0.0);
+  epic_ros::param(nh, "bubble_topo.init_region_size_y", init_region_size_y_, 0.0);
+  epic_ros::param(nh, "bubble_topo.init_region_size_z", init_region_size_z_, 0.0);
+  epic_ros::param(nh, "bubble_topo.bubble_min_radius", bubble_min_radius_, 0.5);
+  epic_ros::param(nh, "bubble_topo.frontier_bubble_min_radius", frt_bubble_radius_, 0.5);
+  epic_ros::param(nh, "bubble_topo.cube_discrete_size", cube_discrete_size, 0.3);
 
-  nh.getParam("parallel_astar/update_connection_timeout", update_connection_timeout);
-  nh.getParam("parallel_astar/insert_node_timeout", insert_node_timeout);
+  epic_ros::getParam(nh, "parallel_astar.update_connection_timeout", update_connection_timeout);
+  epic_ros::getParam(nh, "parallel_astar.insert_node_timeout", insert_node_timeout);
 
-  nh.getParam("max_update_region_num", max_update_region_num_);
+  epic_ros::getParam(nh, "max_update_region_num", max_update_region_num_);
   update_idx_vec_.reserve(100);
   global_path_.reserve(200);
   x_len = std::ceil((max_bd - min_bd).x() / init_region_size_x_);
@@ -180,7 +180,7 @@ bool TopoGraph::graphSearch(const TopoNode::Ptr &start_node, const TopoNode::Ptr
   f_score[cur_node] = getHeuristic(cur_node);
   open_set.push({f_score[cur_node], cur_node});
   open_set_set_.insert(cur_node);
-  const auto t1 = ros::Time::now();
+  const auto t1 = epic_ros::now();
   while (!open_set.empty()) {
     cur_node = open_set.top().second;
     open_set_set_.erase(cur_node);
@@ -190,8 +190,8 @@ bool TopoGraph::graphSearch(const TopoNode::Ptr &start_node, const TopoNode::Ptr
       backtrack();
       return true;
     }
-    if ((ros::Time::now() - t1).toSec() > time_out) {
-      // ROS_ERROR("topo a* timeout");
+    if ((epic_ros::now() - t1).seconds() > time_out) {
+      // RCLCPP_ERROR(epic_ros::logger(), "topo a* timeout");
       return false;
     }
     for (auto &neighbor : cur_node->neighbors_) {
@@ -240,11 +240,11 @@ void TopoGraph::cauculateMemoryConsumption() {
       nbr_size += topo->neighbors_.size();
       ur_nbr_size += topo->unreachable_nbrs_.size();
       if (topo->neighbors_.size() != topo->paths_.size()) {
-        ROS_ERROR("memory error 644");
+        RCLCPP_ERROR(epic_ros::logger(), "memory error 644");
         exit(1);
       }
       if (topo->neighbors_.size() != topo->weight_.size()) {
-        ROS_ERROR("memory error 648");
+        RCLCPP_ERROR(epic_ros::logger(), "memory error 648");
         exit(1);
       }
 
@@ -384,7 +384,7 @@ void TopoGraph::removeNodes(vector<TopoNode::Ptr> &nodes) {
     Eigen::Vector3i region_idx;
     getIndex(node->center_, region_idx);
     auto region_node = getRegionNode(region_idx);
-    ROS_ASSERT(region_node != nullptr);
+    EPIC_ASSERT(region_node != nullptr);
     // if (region_node == nullptr) {
     //   continue;
     //   debug_exit("TopoGraph::removeNodes :region_node == nullptr ");
@@ -639,7 +639,7 @@ void TopoGraph::insertNodes(vector<TopoNode::Ptr> &nodes, bool only_raycast) {
     // if (region_node == nullptr) {
     //   continue;
     // }
-    ROS_ASSERT(region_node != nullptr);
+    EPIC_ASSERT(region_node != nullptr);
     region_node->topo_nodes_.insert(node);
   }
 
@@ -784,7 +784,7 @@ void TopoGraph::updateSkeleton() {
   parallel_bubble_astar_->reset();
   vector<TopoNode::Ptr> nodes2insert, nodes_remained, nodes2remove, new_nodes, old_nodes;
   mutex new_nodes_mtx;
-  ros::Time t0 = ros::Time::now();
+  rclcpp::Time t0 = epic_ros::now();
   for (auto &region : toponodes_update_region_arr_) {
     for (auto &node : region->topo_nodes_) {
       if (!node->is_viewpoint_)
@@ -824,13 +824,13 @@ void TopoGraph::updateSkeleton() {
   setdiff(old_nodes, new_nodes, nodes2remove);
   setdiff(new_nodes, old_nodes, nodes2insert);
 
-  ros::Time t1 = ros::Time::now();
+  rclcpp::Time t1 = epic_ros::now();
   removeNodes(nodes2remove);
-  ros::Time t2 = ros::Time::now();
+  rclcpp::Time t2 = epic_ros::now();
   updateRemainedConnections(nodes_remained);
-  ros::Time t3 = ros::Time::now();
+  rclcpp::Time t3 = epic_ros::now();
   insertNodes(nodes2insert);
-  ros::Time t4 = ros::Time::now();
+  rclcpp::Time t4 = epic_ros::now();
   vector<TopoNode::Ptr> unreachable_nodes;
 
 

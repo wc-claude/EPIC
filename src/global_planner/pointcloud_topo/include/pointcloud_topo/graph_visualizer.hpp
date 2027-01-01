@@ -8,12 +8,12 @@
  */
 #pragma once
 
-#include <geometry_msgs/Point.h>
+#include <geometry_msgs/msg/point.hpp>
 #include <pointcloud_topo/graph.h>
-#include <visualization_msgs/Marker.h>
-#include <visualization_msgs/MarkerArray.h>
-typedef visualization_msgs::Marker Marker;
-typedef visualization_msgs::MarkerArray MarkerArray;
+#include <visualization_msgs/msg/marker.hpp>
+#include <visualization_msgs/msg/marker_array.hpp>
+typedef visualization_msgs::msg::Marker Marker;
+typedef visualization_msgs::msg::MarkerArray MarkerArray;
 
 enum VizColor {
   RED = 0,
@@ -30,19 +30,20 @@ enum VizColor {
 
 class GraphVisualizer {
 public:
-  ros::NodeHandle nh_;
-  ros::Publisher viz_graph_pub_, global_tour_pub_;
+  rclcpp::Node::SharedPtr nh_;
+  rclcpp::Publisher<MarkerArray>::SharedPtr viz_graph_pub_;
+  rclcpp::Publisher<MarkerArray>::SharedPtr global_tour_pub_;
   typedef std::shared_ptr<GraphVisualizer> Ptr;
 
-  void init(ros::NodeHandle &nh) {
+  void init(const rclcpp::Node::SharedPtr &nh) {
     nh_ = nh;
-    viz_graph_pub_ = nh_.advertise<MarkerArray>("/viz_graph_topic", 5);
-    global_tour_pub_ = nh_.advertise<MarkerArray>("/global_tour", 5);
+    viz_graph_pub_ = nh_->create_publisher<MarkerArray>("/viz_graph_topic", 5);
+    global_tour_pub_ = nh_->create_publisher<MarkerArray>("/global_tour", 5);
   }
 
   void inline static SetColor(const VizColor &color, const float &alpha,
                               Marker &scan_marker) {
-    std_msgs::ColorRGBA c;
+    std_msgs::msg::ColorRGBA c;
     c.a = alpha;
     if (color == VizColor::RED) {
       c.r = 1.0f, c.g = c.b = 0.f;
@@ -72,7 +73,7 @@ public:
                         const float &scale, const float &alpha,
                         Marker &scan_marker, const float &scale_ratio) {
     scan_marker.header.frame_id = "world";
-    scan_marker.header.stamp = ros::Time::now();
+    scan_marker.header.stamp = epic_ros::now();
     scan_marker.ns = ns;
     scan_marker.action = Marker::ADD;
     scan_marker.scale.x = scan_marker.scale.y = scan_marker.scale.z =
@@ -92,7 +93,7 @@ public:
     box_marker.type = Marker::LINE_LIST;
     // box_marker.points.clear();
 
-    geometry_msgs::Point p1, p2, p3, p4, p5, p6, p7, p8;
+    geometry_msgs::msg::Point p1, p2, p3, p4, p5, p6, p7, p8;
     p1.x = lb.x();
     p1.y = lb.y();
     p1.z = lb.z();
@@ -165,7 +166,7 @@ public:
                       1.0f);
       this->SetMarker(VizColor::WHITE, ns + "_path_order", 0.7f, 1.0f,
                       global_path_order_marker, 1.0f);
-      geometry_msgs::Point p1, p2;
+      geometry_msgs::msg::Point p1, p2;
       for (int i = 0; i < path.size() - 1; i++) {
         global_path_marker.id = id;
         global_path_order_marker.id = id++;
@@ -186,7 +187,7 @@ public:
       }
       tour_marker_array.markers.emplace_back(global_path_marker);
     }
-    global_tour_pub_.publish(tour_marker_array);
+    global_tour_pub_->publish(tour_marker_array);
   }
 
   void inline vizBox(const TopoGraph::Ptr &topo_graph) {
@@ -250,7 +251,7 @@ public:
     graph_marker_array.markers.push_back(boundary_marker);
     if (!dead_arad_marker.points.empty())
       graph_marker_array.markers.push_back(dead_arad_marker);
-    viz_graph_pub_.publish(graph_marker_array);
+    viz_graph_pub_->publish(graph_marker_array);
   }
   void inline vizGraph(const TopoGraph::Ptr &topo_graph) {
     MarkerArray graph_marker_array;
@@ -268,7 +269,7 @@ public:
       if (region == nullptr)
         continue;
       for (auto &topo_node : region->topo_nodes_) {
-        geometry_msgs::Point p;
+        geometry_msgs::msg::Point p;
         p.x = topo_node->center_.x();
         p.y = topo_node->center_.y();
         p.z = topo_node->center_.z();
@@ -294,7 +295,7 @@ public:
         continue;
       for (auto &topo_node : region->topo_nodes_) {
         for (auto &neighbor : topo_node->neighbors_) {
-          geometry_msgs::Point p1, p2;
+          geometry_msgs::msg::Point p1, p2;
 
           for (int i = 0; i < neighbor->paths_[topo_node].size() - 1; i++) {
             p1.x = neighbor->paths_[topo_node][i].x();
@@ -321,6 +322,6 @@ public:
     graph_marker_array.markers.emplace_back(skeleton_edge);
     graph_marker_array.markers.emplace_back(viewpoint_edge);
     graph_marker_array.markers.emplace_back(odom_edge);
-    viz_graph_pub_.publish(graph_marker_array);
+    viz_graph_pub_->publish(graph_marker_array);
   }
 };

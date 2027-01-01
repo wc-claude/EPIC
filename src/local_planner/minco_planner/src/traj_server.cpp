@@ -1,29 +1,31 @@
 #include <gcopter/trajectory.hpp>
 #include <misc/visualizer.hpp>
-#include <nav_msgs/Odometry.h>
-#include <quadrotor_msgs/PositionCommand.h>
-#include <ros/ros.h>
-#include <std_msgs/Empty.h>
-#include <traj_utils/PolyTraj.h>
-#include <visualization_msgs/Marker.h>
-#include <visualization_msgs/MarkerArray.h>
+#include <nav_msgs/msg/odometry.hpp>
+#include <quadrotor_msgs/msg/position_command.hpp>
+#include <epic_ros/epic_ros.hpp>
+#include <std_msgs/msg/empty.hpp>
+#include <traj_utils/msg/poly_traj.hpp>
+#include <visualization_msgs/msg/marker.hpp>
+#include <visualization_msgs/msg/marker_array.hpp>
 using namespace Eigen;
 using namespace std;
 double replan_time_;
-ros::Publisher pos_cmd_pub, cmd_vis_pub, traj_pub;
+rclcpp::Publisher<quadrotor_msgs::msg::PositionCommand>::SharedPtr pos_cmd_pub;
+rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr cmd_vis_pub;
+rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr traj_pub;
 std::shared_ptr<Trajectory<7>> traj_;
 std::shared_ptr<Trajectory<5>> yaw_traj_;
-quadrotor_msgs::PositionCommand cmd;
+quadrotor_msgs::msg::PositionCommand cmd;
 std::vector<Eigen::Vector3d> traj_cmd_, traj_real_;
 Eigen::Vector3d real_pos_;
 double slowly_flip_yaw_target_, slowly_turn_to_center_target_;
 
 bool receive_traj_ = false;
 double traj_duration_, t_stop, yaw_traj_duration_, yaw_t_stop;
-ros::Time start_time_;
-ros::Time emergency_stop_time;
+rclcpp::Time start_time_ = epic_ros::zeroTime();
+rclcpp::Time emergency_stop_time = epic_ros::zeroTime();
 int traj_id_;
-ros::Time heartbeat_time_(0);
+rclcpp::Time heartbeat_time_ = epic_ros::zeroTime();
 Eigen::Vector3d last_pos_;
 
 double last_yaw_, last_yawdot_;
@@ -48,9 +50,9 @@ std::pair<double, double> get_yaw(double current_yaw, double t_cur) {
   return yaw_yawdot;
 }
 
-void heartbeatCallback(std_msgs::EmptyPtr msg) {
-  double fsm_time_cost = (ros::Time::now() - heartbeat_time_).toSec();
-  heartbeat_time_ = ros::Time::now();
+void heartbeatCallback(std_msgs::msg::Empty::ConstSharedPtr msg) {
+  double fsm_time_cost = (epic_ros::now() - heartbeat_time_).seconds();
+  heartbeat_time_ = epic_ros::now();
   static int count;
   static int last_count;
   if (count > 10000)
@@ -66,19 +68,19 @@ void heartbeatCallback(std_msgs::EmptyPtr msg) {
 
 void drawCmd(const Eigen::Vector3d &pos, const Eigen::Vector3d &vec, const int &id,
              const Eigen::Vector4d &color) {
-  visualization_msgs::Marker mk_state;
+  visualization_msgs::msg::Marker mk_state;
   mk_state.header.frame_id = "world";
-  mk_state.header.stamp = ros::Time::now();
+  mk_state.header.stamp = epic_ros::now();
   mk_state.id = id;
-  mk_state.type = visualization_msgs::Marker::ARROW;
-  mk_state.action = visualization_msgs::Marker::ADD;
+  mk_state.type = visualization_msgs::msg::Marker::ARROW;
+  mk_state.action = visualization_msgs::msg::Marker::ADD;
 
   mk_state.pose.orientation.w = 1.0;
   mk_state.scale.x = 0.1;
   mk_state.scale.y = 0.2;
   mk_state.scale.z = 0.3;
 
-  geometry_msgs::Point pt;
+  geometry_msgs::msg::Point pt;
   pt.x = pos(0);
   pt.y = pos(1);
   pt.z = pos(2);
@@ -94,16 +96,16 @@ void drawCmd(const Eigen::Vector3d &pos, const Eigen::Vector3d &vec, const int &
   mk_state.color.b = color(2);
   mk_state.color.a = color(3);
 
-  cmd_vis_pub.publish(mk_state);
+  cmd_vis_pub->publish(mk_state);
 }
 
-void polyTrajCallback(traj_utils::PolyTrajPtr msg) {
+void polyTrajCallback(traj_utils::msg::PolyTraj::ConstSharedPtr msg) {
   if (msg->order != 7) {
-    ROS_ERROR("[traj_server] Only support trajectory order equals 7 now!");
+    RCLCPP_ERROR(epic_ros::logger(), "[traj_server] Only support trajectory order equals 7 now!");
     return;
   }
   if (msg->duration.size() * (msg->order + 1) != msg->coef_x.size()) {
-    ROS_ERROR("[traj_server] WRONG trajectory parameters, ");
+    RCLCPP_ERROR(epic_ros::logger(), "[traj_server] WRONG trajectory parameters, ");
     return;
   }
 
@@ -136,16 +138,16 @@ void polyTrajCallback(traj_utils::PolyTrajPtr msg) {
   std::vector<Eigen::Vector3d> a;
 }
 
-void polyYawTrajCallback(traj_utils::PolyTrajPtr msg) {
+void polyYawTrajCallback(traj_utils::msg::PolyTraj::ConstSharedPtr msg) {
   if (msg->order != 5) {
-    ROS_ERROR("[traj_server] Only support trajectory order equals 5 now!");
+    RCLCPP_ERROR(epic_ros::logger(), "[traj_server] Only support trajectory order equals 5 now!");
     return;
   }
   if (msg->duration.size() * (msg->order + 1) != msg->coef_x.size()) {
-    ROS_ERROR("[traj_server] WRONG trajectory parameters, ");
+    RCLCPP_ERROR(epic_ros::logger(), "[traj_server] WRONG trajectory parameters, ");
     return;
   }
-  // std::cout << "receive yaw traj" << yaw_t_stop + start_time_.toSec() - msg->start_time.toSec()
+  // std::cout << "receive yaw traj" << yaw_t_stop + start_time_.seconds() - msg->start_time.seconds()
   // << "s to go" << std::endl;
 
   int piece_nums = msg->duration.size();
@@ -168,9 +170,9 @@ void polyYawTrajCallback(traj_utils::PolyTrajPtr msg) {
 }
 
 void publish_cmd(Vector3d p, Vector3d v, Vector3d a, Vector3d j, double y, double yd) {
-  cmd.header.stamp = ros::Time::now();
+  cmd.header.stamp = epic_ros::now();
   cmd.header.frame_id = "world";
-  cmd.trajectory_flag = quadrotor_msgs::PositionCommand::TRAJECTORY_STATUS_READY;
+  cmd.trajectory_flag = quadrotor_msgs::msg::PositionCommand::TRAJECTORY_STATUS_READY;
   cmd.trajectory_id = traj_id_;
 
   cmd.position.x = p(0);
@@ -187,38 +189,38 @@ void publish_cmd(Vector3d p, Vector3d v, Vector3d a, Vector3d j, double y, doubl
   cmd.jerk.z = j(2);
   cmd.yaw = y;
   cmd.yaw_dot = yd;
-  pos_cmd_pub.publish(cmd);
+  pos_cmd_pub->publish(cmd);
 
   last_pos_ = p;
 }
 
-void cmdCallback(const ros::TimerEvent &e) {
+void cmdCallback() {
   /* no publishing before receive traj_ and have heartbeat */
-  if (heartbeat_time_.toSec() <= 1e-5) {
+  if (heartbeat_time_.seconds() <= 1e-5) {
     // ROS_ERROR_ONCE("[traj_server] No heartbeat from the planner received");
     return;
   }
   if (!receive_traj_)
     return;
 
-  ros::Time time_now = ros::Time::now();
+  rclcpp::Time time_now = epic_ros::now();
   static bool printed;
-  if ((time_now - heartbeat_time_).toSec() > 0.5) {
+  if ((time_now - heartbeat_time_).seconds() > 0.5) {
     if (!printed) {
-      ROS_ERROR("[traj_server] Lost heartbeat from the planner, is it dead?");
+      RCLCPP_ERROR(epic_ros::logger(), "[traj_server] Lost heartbeat from the planner, is it dead?");
       printed = true;
     }
   } else {
     printed = false;
   }
 
-  double t_cur = (time_now - start_time_).toSec();
+  double t_cur = (time_now - start_time_).seconds();
 
   Eigen::Vector3d pos(Eigen::Vector3d::Zero()), vel(Eigen::Vector3d::Zero()),
   acc(Eigen::Vector3d::Zero()), jer(Eigen::Vector3d::Zero());
   std::pair<double, double> yaw_yawdot(0, 0);
 
-  static ros::Time time_last = ros::Time::now();
+  static rclcpp::Time time_last = epic_ros::now();
 
   // double traj_dur = traj_duration_;
 
@@ -260,7 +262,7 @@ void cmdCallback(const ros::TimerEvent &e) {
   // }
 }
 
-void odomCallbck(const nav_msgs::Odometry &msg) {
+void odomCallbck(const nav_msgs::msg::Odometry &msg) {
   if (msg.child_frame_id == "X" || msg.child_frame_id == "O")
     return;
   if (traj_real_.size() == 0) {
@@ -280,21 +282,21 @@ void odomCallbck(const nav_msgs::Odometry &msg) {
 
 void displayTrajWithColor(std::vector<Eigen::Vector3d> &path, double resolution,
                           Eigen::Vector4d color, int id) {
-  visualization_msgs::MarkerArray mk_arr;
-  visualization_msgs::Marker mk;
+  visualization_msgs::msg::MarkerArray mk_arr;
+  visualization_msgs::msg::Marker mk;
   mk.header.frame_id = "world";
-  mk.header.stamp = ros::Time::now();
-  mk.type = visualization_msgs::Marker::SPHERE_LIST;
+  mk.header.stamp = epic_ros::now();
+  mk.type = visualization_msgs::msg::Marker::SPHERE_LIST;
   if (id == 0) {
     mk.ns = "traj_exp";
-    mk.action = visualization_msgs::Marker::DELETEALL;
+    mk.action = visualization_msgs::msg::Marker::DELETEALL;
     mk.id = id;
     mk_arr.markers.emplace_back(mk);
   } else {
     mk.ns = "traj_real";
   }
 
-  mk.action = visualization_msgs::Marker::ADD;
+  mk.action = visualization_msgs::msg::Marker::ADD;
   mk.pose.orientation.x = 0.0;
   mk.pose.orientation.y = 0.0;
   mk.pose.orientation.z = 0.0;
@@ -306,7 +308,7 @@ void displayTrajWithColor(std::vector<Eigen::Vector3d> &path, double resolution,
   mk.scale.x = resolution;
   mk.scale.y = resolution;
   mk.scale.z = resolution;
-  geometry_msgs::Point pt;
+  geometry_msgs::msg::Point pt;
   for (int i = 0; i < int(path.size()); i++) {
     pt.x = path[i](0);
     pt.y = path[i](1);
@@ -314,65 +316,65 @@ void displayTrajWithColor(std::vector<Eigen::Vector3d> &path, double resolution,
     mk.points.push_back(pt);
   }
   mk_arr.markers.push_back(mk);
-  traj_pub.publish(mk_arr);
-  ros::Duration(0.001).sleep();
+  traj_pub->publish(mk_arr);
+  epic_ros::sleep(0.001);
 }
 
-void visCallback(const ros::TimerEvent &e) {
+void visCallback() {
   displayTrajWithColor(traj_cmd_, 0.2, Eigen::Vector4d(1, 1, 1, 1), 0);
   displayTrajWithColor(traj_real_, 0.5, Eigen::Vector4d(0, 0, 1, 1), 1);
 }
 
-void replanCallback(const std_msgs::Empty &msg) {
+void replanCallback(const std_msgs::msg::Empty &msg) {
   const double time_out = 0.1;
-  ros::Time time_now = ros::Time::now();
-  double tmp = (time_now - start_time_).toSec() + replan_time_ + time_out;
+  rclcpp::Time time_now = epic_ros::now();
+  double tmp = (time_now - start_time_).seconds() + replan_time_ + time_out;
   traj_duration_ = std::min(traj_duration_, tmp);
   // yaw_traj_duration_ = std::min(yaw_traj_duration_, tmp);
   // std::cout << "\033[32m [TrajServer] Replan , stop after "
-  //           << traj_duration_ - (time_now - start_time_).toSec() << "s \033[0m"
+  //           << traj_duration_ - (time_now - start_time_).seconds() << "s \033[0m"
   //           << std::endl;
 }
 
-void newCallback(std_msgs::Empty msg) {
+void newCallback(const std_msgs::msg::Empty &msg) {
   // Clear the executed traj data
   traj_cmd_.clear();
   traj_real_.clear();
 }
 
 int main(int argc, char **argv) {
-  ros::init(argc, argv, "traj_server");
-  // ros::NodeHandle node;
-  ros::NodeHandle nh("~");
-  // ros::Subscriber emergency_sub =
+  // rclcpp::Node::SharedPtr node;
+  auto nh = epic_ros::init(argc, argv, "traj_server");
+  // auto emergency_sub =
   //     nh.subscribe("/planning/emergency_stop", 10, emergencyStopCb);
   std::string odom_topic;
-  nh.getParam("odometry_topic", odom_topic);
+  epic_ros::getParam(nh, "odometry_topic", odom_topic);
 
-  ros::Subscriber poly_traj_sub = nh.subscribe("/planning/trajectory", 10, polyTrajCallback);
-  ros::Subscriber poly_yaw_traj_sub =
-  nh.subscribe("/planning/yaw_trajectory", 10, polyYawTrajCallback);
-  ros::Subscriber heartbeat_sub = nh.subscribe("/planning/heartbeat", 10, heartbeatCallback);
-  ros::Subscriber odom_sub = nh.subscribe(odom_topic, 50, odomCallbck);
-  ros::Subscriber replan_sub = nh.subscribe("/planning/replan", 10, replanCallback);
-  ros::Subscriber new_sub = nh.subscribe("planning/new", 10, newCallback);
+  auto poly_traj_sub = nh->create_subscription<traj_utils::msg::PolyTraj>("/planning/trajectory", 10, polyTrajCallback);
+  auto poly_yaw_traj_sub =
+  nh->create_subscription<traj_utils::msg::PolyTraj>("/planning/yaw_trajectory", 10, polyYawTrajCallback);
+  auto heartbeat_sub = epic_ros::subscribeAll<std_msgs::msg::Empty>(nh, "/planning/heartbeat", 10, heartbeatCallback);
+  // Only used to draw the flown path; the launch file decides whether to set it.
+  rclcpp::SubscriptionBase::SharedPtr odom_sub;
+  if (!odom_topic.empty())
+    odom_sub = nh->create_subscription<nav_msgs::msg::Odometry>(odom_topic, 50, odomCallbck);
+  auto replan_sub = nh->create_subscription<std_msgs::msg::Empty>("/planning/replan", 10, replanCallback);
+  auto new_sub = nh->create_subscription<std_msgs::msg::Empty>("~/planning/new", 10, newCallback);
 
-  nh.param("/fsm/replan_time", replan_time_, 0.1);
-  ros::Timer vis_timer = nh.createTimer(ros::Duration(0.25), visCallback);
-  pos_cmd_pub = nh.advertise<quadrotor_msgs::PositionCommand>("/position_cmd", 50);
-  cmd_vis_pub = nh.advertise<visualization_msgs::Marker>("/planning/position_cmd_vis", 10);
-  traj_pub = nh.advertise<visualization_msgs::MarkerArray>("/planning/travel_traj", 10);
+  epic_ros::param(nh, "fsm.replan_time", replan_time_, 0.1);
+  auto vis_timer = epic_ros::createTimer(nh, 0.25, visCallback);
+  pos_cmd_pub = nh->create_publisher<quadrotor_msgs::msg::PositionCommand>("/position_cmd", 50);
+  cmd_vis_pub = nh->create_publisher<visualization_msgs::msg::Marker>("/planning/position_cmd_vis", 10);
+  traj_pub = nh->create_publisher<visualization_msgs::msg::MarkerArray>("/planning/travel_traj", 10);
 
-  ros::Timer cmd_timer = nh.createTimer(ros::Duration(0.01), cmdCallback);
+  auto cmd_timer = epic_ros::createTimer(nh, 0.01, cmdCallback);
 
   last_yaw_ = 0.0;
   last_yawdot_ = 0.0;
 
-  ros::Duration(1.0).sleep();
+  epic_ros::sleep(1.0);
 
-  ROS_INFO("[Traj server]: ready.");
+  RCLCPP_INFO(epic_ros::logger(), "[Traj server]: ready.");
 
-  ros::spin();
-
-  return 0;
+  epic_ros::spinAndExit(nh);
 }

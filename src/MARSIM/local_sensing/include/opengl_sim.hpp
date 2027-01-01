@@ -63,7 +63,8 @@ class opengl_pointcloud_render
 {
     public:
     opengl_pointcloud_render(){};
-    void read_pointcloud_fromfile(std::string map_filename);
+    bool create_context();
+    bool read_pointcloud_fromfile(std::string map_filename, std::string shader_dir);
     ~opengl_pointcloud_render();
     void setParameters(int width, int height, float fx, float fy, float downsample_res, float polar_res_, float yaw_fov_,\
                  float vertical_fov_,float near,float far,int sensing_rate,int use_avia_pattern, int use_os128_pattern, int use_minicf_pattern);
@@ -84,7 +85,7 @@ class opengl_pointcloud_render
     float v0 = width*0.5;
     glm::mat4 projection, view;
     unsigned int VBO, VAO, EBO;
-    GLFWwindow* window;
+    GLFWwindow* window = NULL;
     Shader ourShader;
 
     int use_avia_pattern = 0;
@@ -272,13 +273,21 @@ void opengl_pointcloud_render::input_dyn_clouds(pcl::PointCloud<pcl::PointXYZI> 
 //     glViewport(0, 0, screen_width, screen_height);
 // }
 
-void opengl_pointcloud_render::read_pointcloud_fromfile(std::string map_filename){
+// Open an invisible window with an OpenGL context. Returns false (after printing
+// the reason) if this machine cannot provide one.
+bool opengl_pointcloud_render::create_context(){
 
     // glfw: initialize and configure
     // ------------------------------
-    glfwInit();
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
+    if (!glfwInit())
+    {
+        std::cout << "Failed to initialize GLFW" << std::endl;
+        return false;
+    }
+    // The shaders are written for OpenGL 3.3, so ask for that rather than 4.6:
+    // more graphics cards and drivers can provide it.
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
     glfwWindowHint(GLFW_VISIBLE, GL_FALSE); // invisible window
@@ -294,7 +303,7 @@ void opengl_pointcloud_render::read_pointcloud_fromfile(std::string map_filename
     {
         std::cout << "Failed to create GLFW window" << std::endl;
         glfwTerminate();
-        return ;
+        return false;
     }
     glfwMakeContextCurrent(window);
     // glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
@@ -309,8 +318,16 @@ void opengl_pointcloud_render::read_pointcloud_fromfile(std::string map_filename
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))
     {
         std::cout << "Failed to initialize GLAD" << std::endl;
-        return ;
+        return false;
     }
+    std::cout << "OpenGL " << glGetString(GL_VERSION) << " on " << glGetString(GL_RENDERER) << std::endl;
+    return true;
+}
+
+bool opengl_pointcloud_render::read_pointcloud_fromfile(std::string map_filename, std::string shader_dir){
+
+    if (!create_context())
+        return false;
 
     // configure global opengl state
     // -----------------------------
@@ -321,14 +338,10 @@ void opengl_pointcloud_render::read_pointcloud_fromfile(std::string map_filename
     // build and compile our shader zprogram
     // ------------------------------------
     //find current program path
-    char* cwd  = NULL;
-    cwd = get_current_dir_name();
-    std::string current_path = cwd;
+    std::string current_path = shader_dir;
     //delete one folder from current path
     // current_path = current_path.substr(0, current_path.find_last_of("/"));
     // current_path += "/kong_ws/src/Exploration_sim/uav_simulator/local_sensing/include/";
-    std::string root_dir = ROOT_DIR;
-    current_path = root_dir + "include/";
     printf("Current Path: %s\n",current_path.c_str());
     std::string vertex_path = current_path + "360camera.vs";
     std::string fragment_path = current_path + "camera.fs";
@@ -348,12 +361,18 @@ void opengl_pointcloud_render::read_pointcloud_fromfile(std::string map_filename
 
     //Map process
 
+    // These maps need to be moved or rotated. Compare the end of the path.
+    auto is_map = [&map_filename](const std::string &name) {
+        return map_filename.length() >= name.length() &&
+               map_filename.compare(map_filename.length() - name.length(), name.length(), name) == 0;
+    };
+
     // Mainbuilding process
     string Mainbuilding_highres, Mainbuilding_lowres;
     Mainbuilding_highres = "Mainbuilding_opti_002cutoff_sor.pcd";
     Mainbuilding_lowres = "Mainbuilding_opti_01cutoff_sor.pcd";
-    if((map_filename.substr(map_filename.length()-Mainbuilding_highres.length(),map_filename.length())).compare(Mainbuilding_highres) == 0 ||
-     (map_filename.substr(map_filename.length()-Mainbuilding_lowres.length(),map_filename.length())).compare(Mainbuilding_lowres) == 0)
+    if(is_map(Mainbuilding_highres) ||
+     is_map(Mainbuilding_lowres))
     {
     for (int i = 0; i < cloud_color_mesh.points.size(); ++i)
     {
@@ -370,8 +389,8 @@ void opengl_pointcloud_render::read_pointcloud_fromfile(std::string map_filename
     string rsc_highres, rsc_lowres;
     rsc_highres = "rsc_merge_002cutoff.pcd";
     rsc_lowres = "rsc_merge_01cutoff_sor.pcd";
-    if((map_filename.substr(map_filename.length()-rsc_highres.length(),map_filename.length())).compare(rsc_highres) == 0 ||
-     (map_filename.substr(map_filename.length()-rsc_lowres.length(),map_filename.length())).compare(rsc_lowres) == 0)
+    if(is_map(rsc_highres) ||
+     is_map(rsc_lowres))
     {
     for (int i = 0; i < cloud_color_mesh.points.size(); ++i)
     {
@@ -388,8 +407,8 @@ void opengl_pointcloud_render::read_pointcloud_fromfile(std::string map_filename
     string yuanlang02_highres, yuanlang02_lowres;
     yuanlang02_highres = "yuanlang2_optimize_005cutoff.pcd";
     yuanlang02_lowres = "yuanlang2_optimize_01cutoff.pcd";
-    if((map_filename.substr(map_filename.length()-yuanlang02_highres.length(),map_filename.length())).compare(yuanlang02_highres) == 0 || 
-    (map_filename.substr(map_filename.length()-yuanlang02_lowres.length(),map_filename.length())).compare(yuanlang02_lowres) == 0)
+    if(is_map(yuanlang02_highres) || 
+    is_map(yuanlang02_lowres))
     {
     for (int i = 0; i < cloud_color_mesh.points.size(); ++i)
     {
@@ -406,8 +425,8 @@ void opengl_pointcloud_render::read_pointcloud_fromfile(std::string map_filename
     string library_highres, library_lowres;
     library_highres = "LibraryLG_002cutoff_sor.pcd";
     library_lowres = "LibraryLG_01cutoff_sor.pcd";
-    if((map_filename.substr(map_filename.length()-library_highres.length(),map_filename.length())).compare(library_highres) == 0 ||
-     (map_filename.substr(map_filename.length()-library_lowres.length(),map_filename.length())).compare(library_lowres) == 0)
+    if(is_map(library_highres) ||
+     is_map(library_lowres))
     {
         for (int i = 0; i < cloud_color_mesh.points.size(); ++i)
         {
@@ -447,12 +466,16 @@ void opengl_pointcloud_render::read_pointcloud_fromfile(std::string map_filename
    
     
     ourShader.use();
+    return true;
 }
 
 opengl_pointcloud_render::~opengl_pointcloud_render(){
 
-    glDeleteVertexArrays(1, &VAO);
-    glDeleteBuffers(1, &VBO);
+    if (window != NULL)
+    {
+        glDeleteVertexArrays(1, &VAO);
+        glDeleteBuffers(1, &VBO);
+    }
     
     glfwTerminate();
 }
@@ -564,7 +587,7 @@ void opengl_pointcloud_render::render_pointcloud(pcl::PointCloud<PointType>::Ptr
             int x = (int(-round(-62050.63 * t_i + 3.11 * cos(314159.2 * t_i) * sin(628.318 * 2 * t_i))) % 360) / polar_res;
             int y = round(25.5 * cos(20 * PI * t_i) + 4 * cos(2 * PI / 0.006 * t_i) * cos(10000 * PI * t_i) + 22.5) / polar_res + round(0.5 * height);
 
-            // ROS_INFO("X = %d, Y = %d",x,y);
+            // RCLCPP_INFO(epic_ros::logger(), "X = %d, Y = %d",x,y);
             if (x > (width - 1))
             {
                 x = (width - 1);

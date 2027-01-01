@@ -17,14 +17,13 @@
 #include <pointcloud_topo/graph.h>
 #include <lidar_map/lidar_map.h>
 #include <queue>
-#include <ros/console.h>
-#include <ros/ros.h>
+#include <epic_ros/epic_ros.hpp>
 #include <shared_mutex>
 #include <string>
 #include <thread>
 #include <unordered_map>
-#include <visualization_msgs/Marker.h>
-#include <visualization_msgs/MarkerArray.h>
+#include <visualization_msgs/msg/marker.hpp>
+#include <visualization_msgs/msg/marker_array.hpp>
 using namespace Eigen;
 
 class FastSearcher {

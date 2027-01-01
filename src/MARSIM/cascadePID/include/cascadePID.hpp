@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <fstream>
 #include <iostream>
-#include <ros/package.h>
+#include <ament_index_cpp/get_package_share_directory.hpp>
 
 using namespace std;
 using namespace Eigen;
@@ -71,7 +71,7 @@ cascadePID::cascadePID(double control_rate)
     RPM_output_last << 0,0,0,0;
     RPM_change_limit = 1000.0*(dt/0.005);
 
-    // pkg_path = ros::package::getPath("cascadePID");
+    // pkg_path = ament_index_cpp::get_package_share_directory("cascadePID");
     // pkg_path.append("/data/log_" + std::to_string(droneid) + ".txt");
     // std::cout << "\nFound pkg_path = " << pkg_path << std::endl;
     // myfile.open(pkg_path.c_str(), std::ios_base::out);
@@ -85,7 +85,7 @@ cascadePID::~cascadePID()
 void cascadePID::setdroneid(int id){
     droneid = id;
 
-    pkg_path = ros::package::getPath("cascade_pid");
+    pkg_path = ament_index_cpp::get_package_share_directory("cascade_pid");
     pkg_path.append("/data/log_" + std::to_string(droneid) + ".txt");
     std::cout << "\nFound pkg_path = " << pkg_path << std::endl;
     myfile.open(pkg_path.c_str(), std::ios_base::out);

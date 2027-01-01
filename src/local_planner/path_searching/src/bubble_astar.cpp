@@ -27,13 +27,13 @@ void Bubble::init(double radius2_, PointType center_) {
   position = center_;
 }
 
-void BubbleAstar::init(ros::NodeHandle &nh,
+void BubbleAstar::init(const rclcpp::Node::SharedPtr &nh,
                        const LIOInterface::Ptr &lidar_map) {
-  nh.param("bubble_astar/resolution_astar", resolution_, 0.1);
-  nh.param("bubble_astar/lambda_heu", lambda_heu_, 1.0);
-  nh.param("bubble_astar/allocate_num", allocate_num_, -1);
-  nh.param("bubble_astar/safe_distance", safe_distance_, -1.0);
-  nh.param("bubble_astar/debug", debug_, false);
+  epic_ros::param(nh, "bubble_astar.resolution_astar", resolution_, 0.1);
+  epic_ros::param(nh, "bubble_astar.lambda_heu", lambda_heu_, 1.0);
+  epic_ros::param(nh, "bubble_astar.allocate_num", allocate_num_, -1);
+  epic_ros::param(nh, "bubble_astar.safe_distance", safe_distance_, -1.0);
+  epic_ros::param(nh, "bubble_astar.debug", debug_, false);
   vizer.init(nh);
   safeArea_.reserve(100000);
   tie_breaker_ = 1.0 + 1.0 / 1000;
@@ -52,7 +52,7 @@ void BubbleAstar::init(ros::NodeHandle &nh,
 }
 
 void BubbleAstar::reset(double resolution) {
-  ros::Time start = ros::Time::now();
+  rclcpp::Time start = epic_ros::now();
   resolution_ = resolution;
   inv_resolution_ = 1.0 / resolution_;
   open_set_map_.clear();
@@ -73,7 +73,7 @@ void BubbleAstar::reset(double resolution) {
   use_node_num_ = 0;
   iter_num_ = 0;
   bubble_used_ = 0;
-  ros::Time end = ros::Time::now();
+  rclcpp::Time end = epic_ros::now();
 }
 
 bool BubbleAstar::generateBubble(GridNodePtr &node, bool is_start) {
@@ -87,7 +87,7 @@ bool BubbleAstar::generateBubble(GridNodePtr &node, bool is_start) {
   vector<float> point_dis;
   // IndexToPos(node->position, node->index);
   this->lidar_map_interface_->KNN(node->position, 1, Nearest_Points, point_dis);
-  ros::Time end_time = ros::Time::now();
+  rclcpp::Time end_time = epic_ros::now();
 
   if (point_dis.size() <= 0) {
     node->safe_bubble->init(pow(4.0 - safe_distance_ - 0.1, 2), node->position);
@@ -115,8 +115,8 @@ bool BubbleAstar::generateBubble(GridNodePtr &node, bool is_start) {
     return true;
   } else if (is_start && point_dis[0] > safe_distance_) {
     node->safe_bubble->init(pow(point_dis[0], 2), node->position);
-    // ROS_INFO("BubbleAstar: start_bubble refine");
-    // ROS_INFO("TODO change vp position");
+    // RCLCPP_INFO(epic_ros::logger(), "BubbleAstar: start_bubble refine");
+    // RCLCPP_INFO(epic_ros::logger(), "TODO change vp position");
     // TODO: viewpoint 调整
     safeArea_.emplace_back(node->safe_bubble);
     bubble_used_ += 1;
@@ -173,9 +173,9 @@ bool BubbleAstar::safeCheck(GridNodePtr node) {
   //     return false;
   //   }
   // }
-  ros::Time start_time = ros::Time::now();
+  rclcpp::Time start_time = epic_ros::now();
   bool generate_bubble_success = generateBubble(node);
-  double dur = (ros::Time::now() - start_time).toSec() * 1000;
+  double dur = (epic_ros::now() - start_time).seconds() * 1000;
   bubble_avg_cost_ = bubble_avg_cost_ * bubble_cnt_ / (bubble_cnt_ + 1) +
                      dur / (bubble_cnt_ + 1);
   bubble_cnt_ += 1;
@@ -225,12 +225,12 @@ int BubbleAstar::search(const Vector3f &start_pt, const Vector3f &end_pt,
   // start 和end的球没必要再这里生成，一会改一改 TODO
   if (!generateBubble(cur_node, true)) {
     if (!topo_insert)
-      ROS_WARN("BubbleAstar: unsafe start point");
+      RCLCPP_WARN(epic_ros::logger(), "BubbleAstar: unsafe start point");
     return START_FAIL;
   }
   if (!generateBubble(end_node)) {
     if (!topo_insert)
-      ROS_WARN("BubbleAstar: unsafe end point");
+      RCLCPP_WARN(epic_ros::logger(), "BubbleAstar: unsafe end point");
     return END_FAIL;
   }
   cur_node->g_score = 0.0; // 走过的
@@ -240,13 +240,13 @@ int BubbleAstar::search(const Vector3f &start_pt, const Vector3f &end_pt,
   open_set_map_.insert(
       make_pair(cur_node->index, cur_node)); // HashMap rapid search
 
-  const auto t1 = ros::Time::now();
+  const auto t1 = epic_ros::now();
   /* ---------- search loop ---------- */
   // PointVector searched_points;
   // searched_points.reserve(100000);
   int loop_count = 0;
-  ros::Time safeCheck_start;
-  ros::Time a_star_start = ros::Time::now();
+  rclcpp::Time safeCheck_start = epic_ros::zeroTime();
+  rclcpp::Time a_star_start = epic_ros::now();
 
   while (!open_set_.empty()) {
     cur_node = open_set_.top();
@@ -259,11 +259,11 @@ int BubbleAstar::search(const Vector3f &start_pt, const Vector3f &end_pt,
       // 到终点了！
       end_node->parent = cur_node;
       backtrack(end_node, end_pt, !topo_insert);
-      double dur = (ros::Time::now() - a_star_start).toSec() * 1000;
+      double dur = (epic_ros::now() - a_star_start).seconds() * 1000;
 
       return REACH_END;
     }
-    if (!debug_ && (ros::Time::now() - t1).toSec() > max_time) {
+    if (!debug_ && (epic_ros::now() - t1).seconds() > max_time) {
       if (!topo_insert)
         cout << "\033[32m time cost > max_search_time_" << endl;
       return NO_PATH;
@@ -281,7 +281,7 @@ int BubbleAstar::search(const Vector3f &start_pt, const Vector3f &end_pt,
                             cur_node->position.z);
     Eigen::Vector3f nbr_pos;
     Eigen::Vector3f step;
-    ros::Time for_loop_start = ros::Time::now();
+    rclcpp::Time for_loop_start = epic_ros::now();
 
     for (double dx = -resolution_; dx <= resolution_ + 1e-3; dx += resolution_)
       for (double dy = -resolution_; dy <= resolution_ + 1e-3;
@@ -310,9 +310,9 @@ int BubbleAstar::search(const Vector3f &start_pt, const Vector3f &end_pt,
           // cur_node->sons.emplace_back(neighbor);
 
           // Check safety
-          safeCheck_start = ros::Time::now();
+          safeCheck_start = epic_ros::now();
           bool safe = safeCheck(neighbor);
-          safe_check_cost_ += (ros::Time::now() - safeCheck_start).toSec();
+          safe_check_cost_ += (epic_ros::now() - safeCheck_start).seconds();
           if (!safe)
             continue;
           double tmp_g_score = step.norm() + cur_node->g_score;
@@ -336,12 +336,12 @@ int BubbleAstar::search(const Vector3f &start_pt, const Vector3f &end_pt,
           open_set_.push(neighbor);
           open_set_map_[neighbor->index] = neighbor;
         }
-    loop_cost_ += (ros::Time::now() - for_loop_start).toSec();
+    loop_cost_ += (epic_ros::now() - for_loop_start).seconds();
   }
 
   // Vector3f dir = nbr_pos - cur_pos;
   if (!topo_insert) {
-    ROS_INFO("all space searched");
+    RCLCPP_INFO(epic_ros::logger(), "all space searched");
   }
   return NO_PATH;
 }
@@ -535,8 +535,8 @@ void BubbleAstar::goal_refine(Eigen::Vector3f &goal, bool use_map_bd) {
     return occ[min_dis_idx];
   };
 
-  ros::Time start = ros::Time::now();
-  while ((ros::Time::now() - start).toSec() < 1e-4) {
+  rclcpp::Time start = epic_ros::now();
+  while ((epic_ros::now() - start).seconds() < 1e-4) {
     Eigen::Vector3f occ_pt = nearest_occ(goal);
     if (occ_pt.norm() < 1e-3)
       return;
@@ -557,36 +557,33 @@ void BubbleAstar::IndexToPos(PointType &pt, Eigen::Vector3i &idx) {
   pt.z = pt_(2);
 }
 
-void BubbleVisualizer::init(ros::NodeHandle &nh) {
+void BubbleVisualizer::init(const rclcpp::Node::SharedPtr &nh) {
   nh_ = nh;
-  spherePub = nh.advertise<visualization_msgs::MarkerArray>(
-      "/bubble_visualizer/sphere", 1000);
-  spherePub_debug_ = nh.advertise<visualization_msgs::MarkerArray>(
-      "/bubble_visualizer/sphere_debug", 1000);
-  wayPointsPub = nh.advertise<visualization_msgs::MarkerArray>(
-      "/bubble_visualizer/frontend_traj", 10);
+  spherePub = nh->create_publisher<visualization_msgs::msg::MarkerArray>("/bubble_visualizer/sphere", 1000);
+  spherePub_debug_ = nh->create_publisher<visualization_msgs::msg::MarkerArray>("/bubble_visualizer/sphere_debug", 1000);
+  wayPointsPub = nh->create_publisher<visualization_msgs::msg::MarkerArray>("/bubble_visualizer/frontend_traj", 10);
 }
 
 void BubbleVisualizer::visualize(
     const std::vector<GridNodePtr> &bubble_nodes_) {
-  visualization_msgs::MarkerArray sphereMarkersArray;
-  visualization_msgs::MarkerArray sphereMarkersArray_frontend_traj;
-  visualization_msgs::Marker sphereMarkers;
-  sphereMarkers.action = visualization_msgs::Marker::DELETEALL;
+  visualization_msgs::msg::MarkerArray sphereMarkersArray;
+  visualization_msgs::msg::MarkerArray sphereMarkersArray_frontend_traj;
+  visualization_msgs::msg::Marker sphereMarkers;
+  sphereMarkers.action = visualization_msgs::msg::Marker::DELETEALL;
   sphereMarkersArray.markers.push_back(sphereMarkers);
-  spherePub.publish(sphereMarkersArray);
+  spherePub->publish(sphereMarkersArray);
 
   for (int i = 0; i < bubble_nodes_.size(); i++) {
-    // visualization_msgs::Marker sphereMarkers;
-    // sphereMarkers.action = visualization_msgs::Marker::DELETEALL;
+    // visualization_msgs::msg::Marker sphereMarkers;
+    // sphereMarkers.action = visualization_msgs::msg::Marker::DELETEALL;
     // sphereMarkersArray.markers.push_back(sphereMarkers);
 
     sphereMarkers.id = i;
-    sphereMarkers.type = visualization_msgs::Marker::SPHERE;
-    sphereMarkers.header.stamp = ros::Time::now();
+    sphereMarkers.type = visualization_msgs::msg::Marker::SPHERE;
+    sphereMarkers.header.stamp = epic_ros::now();
     sphereMarkers.header.frame_id = "world";
     sphereMarkers.pose.orientation.w = 1.00;
-    sphereMarkers.action = visualization_msgs::Marker::ADD;
+    sphereMarkers.action = visualization_msgs::msg::Marker::ADD;
     sphereMarkers.ns = "spheres";
 
     sphereMarkers.color.g = 1.00;
@@ -600,25 +597,25 @@ void BubbleVisualizer::visualize(
 
     sphereMarkersArray.markers.push_back(sphereMarkers);
   }
-  spherePub.publish(sphereMarkersArray);
+  spherePub->publish(sphereMarkersArray);
 }
 
 void BubbleVisualizer::visualizeSingleBubble(BubblePtr &bubble, Vector3f color,
                                              bool clear_all) {
-  static visualization_msgs::MarkerArray sphereMarkersArray; // 历史bubble，红色
-  visualization_msgs::Marker sphereMarkers; // 新产生的bubble，蓝色
+  static visualization_msgs::msg::MarkerArray sphereMarkersArray; // 历史bubble，红色
+  visualization_msgs::msg::Marker sphereMarkers; // 新产生的bubble，蓝色
   static int id;
   if (clear_all) {
-    sphereMarkers.action = visualization_msgs::Marker::DELETEALL;
+    sphereMarkers.action = visualization_msgs::msg::Marker::DELETEALL;
     sphereMarkersArray.markers.push_back(sphereMarkers);
-    spherePub_debug_.publish(sphereMarkersArray);
+    spherePub_debug_->publish(sphereMarkersArray);
     sphereMarkersArray.markers.clear();
     id = 0;
   }
-  sphereMarkers.action = visualization_msgs::Marker::ADD;
+  sphereMarkers.action = visualization_msgs::msg::Marker::ADD;
   sphereMarkers.id = id++;
-  sphereMarkers.type = visualization_msgs::Marker::SPHERE;
-  sphereMarkers.header.stamp = ros::Time::now();
+  sphereMarkers.type = visualization_msgs::msg::Marker::SPHERE;
+  sphereMarkers.header.stamp = epic_ros::now();
   sphereMarkers.header.frame_id = "world";
   sphereMarkers.pose.orientation.w = 1.00;
   sphereMarkers.ns = "spheres";
@@ -634,7 +631,7 @@ void BubbleVisualizer::visualizeSingleBubble(BubblePtr &bubble, Vector3f color,
   sphereMarkers.pose.position.y = bubble->position.y;
   sphereMarkers.pose.position.z = bubble->position.z;
   sphereMarkersArray.markers.push_back(sphereMarkers);
-  spherePub_debug_.publish(sphereMarkersArray);
+  spherePub_debug_->publish(sphereMarkersArray);
 }
 
 void FastSearcher::init(TopoGraph::Ptr topo_graph,
@@ -782,7 +779,7 @@ int FastSearcher::topoSearch(const TopoNode::Ptr &start_node,
                              const TopoNode::Ptr &end_node, double max_time,
                              std::vector<Eigen::Vector3f> &path) {
   if (start_node == nullptr || end_node == nullptr) {
-    ROS_ERROR("topo search: start or end node is null");
+    RCLCPP_ERROR(epic_ros::logger(), "topo search: start or end node is null");
     return start_node == nullptr ? BubbleAstar::START_FAIL
                                  : BubbleAstar::END_FAIL;
   }

@@ -7,15 +7,15 @@
  * @Copyright (c) 2024 by ning-zelin, All Rights Reserved.
  */
 #include <frontier_manager/frontier_manager.h>
-#include <visualization_msgs/Marker.h>
-#include <visualization_msgs/MarkerArray.h>
-typedef visualization_msgs::Marker Marker;
-typedef visualization_msgs::MarkerArray MarkerArray;
+#include <visualization_msgs/msg/marker.hpp>
+#include <visualization_msgs/msg/marker_array.hpp>
+typedef visualization_msgs::msg::Marker Marker;
+typedef visualization_msgs::msg::MarkerArray MarkerArray;
 
 enum VizColor { RED = 0, ORANGE = 1, BLACK = 2, YELLOW = 3, BLUE = 4, GREEN = 5, EMERALD = 6, WHITE = 7, MAGNA = 8, PURPLE = 9 };
 
 void inline static SetColor(const VizColor &color, const float &alpha, Marker &scan_marker) {
-  std_msgs::ColorRGBA c;
+  std_msgs::msg::ColorRGBA c;
   c.a = alpha;
   if (color == VizColor::RED) {
     c.r = 1.0f, c.g = c.b = 0.f;
@@ -44,7 +44,7 @@ void inline static SetColor(const VizColor &color, const float &alpha, Marker &s
 void inline SetMarker(const VizColor &color, const std::string &ns, const float &scale, const float &alpha, Marker &scan_marker,
                       const float &scale_ratio) {
   scan_marker.header.frame_id = "world";
-  scan_marker.header.stamp = ros::Time::now();
+  scan_marker.header.stamp = epic_ros::now();
   scan_marker.ns = ns;
   scan_marker.action = Marker::ADD;
   scan_marker.scale.x = scan_marker.scale.y = scan_marker.scale.z = scale * scale_ratio;
@@ -61,17 +61,17 @@ void inline SetMarker(const VizColor &color, const std::string &ns, const float 
 void FrontierManager::visfrtcluster() {
   if (!frtp_.view_cluster_)
     return;
-  static ros::Publisher sf_cluster_pub = nh_.advertise<visualization_msgs::MarkerArray>("sf_cluster_marker", 5);
+  static auto sf_cluster_pub = nh_->create_publisher<visualization_msgs::msg::MarkerArray>("~/sf_cluster_marker", 5);
 
-  visualization_msgs::MarkerArray marker_array;
-  visualization_msgs::Marker marker;
-  marker.action = visualization_msgs::Marker::DELETEALL;
+  visualization_msgs::msg::MarkerArray marker_array;
+  visualization_msgs::msg::Marker marker;
+  marker.action = visualization_msgs::msg::Marker::DELETEALL;
   marker_array.markers.push_back(marker);
 
   for (auto &sf_cluster : cluster_list_) {
 
-    visualization_msgs::Marker aabb_marker, viewpoint_number;
-    visualization_msgs::Marker best_viewpoint, vp_frt_connecter;
+    visualization_msgs::msg::Marker aabb_marker, viewpoint_number;
+    visualization_msgs::msg::Marker best_viewpoint, vp_frt_connecter;
     if (!sf_cluster->is_reachable_ || sf_cluster->is_dormant_) {
       SetMarker(VizColor::BLACK, "aabb", 1.0, 0.5, aabb_marker, 1.0);
     } else if (!sf_cluster->is_new_cluster_) {
@@ -88,10 +88,10 @@ void FrontierManager::visfrtcluster() {
     best_viewpoint.id = sf_cluster->id_;
     vp_frt_connecter.id = sf_cluster->id_;
 
-    aabb_marker.type = visualization_msgs::Marker::CUBE;
-    viewpoint_number.type = visualization_msgs::Marker::TEXT_VIEW_FACING;
-    best_viewpoint.type = visualization_msgs::Marker::ARROW;
-    vp_frt_connecter.type = visualization_msgs::Marker::LINE_STRIP;
+    aabb_marker.type = visualization_msgs::msg::Marker::CUBE;
+    viewpoint_number.type = visualization_msgs::msg::Marker::TEXT_VIEW_FACING;
+    best_viewpoint.type = visualization_msgs::msg::Marker::ARROW;
+    vp_frt_connecter.type = visualization_msgs::msg::Marker::LINE_STRIP;
 
     aabb_marker.pose.position.x = (sf_cluster->box_min_.x() + sf_cluster->box_max_.x()) / 2.0;
     aabb_marker.pose.position.y = (sf_cluster->box_min_.y() + sf_cluster->box_max_.y()) / 2.0;
@@ -113,7 +113,7 @@ void FrontierManager::visfrtcluster() {
       Eigen::Vector3f best_vp = sf_cluster->best_vp_;
       float yaw = sf_cluster->best_vp_yaw_;
       Eigen::Vector3f diff(cos(yaw), sin(yaw), 0);
-      geometry_msgs::Point pt;
+      geometry_msgs::msg::Point pt;
       pt.x = best_vp.x();
       pt.y = best_vp.y();
       pt.z = best_vp.z();
@@ -137,27 +137,27 @@ void FrontierManager::visfrtcluster() {
     marker_array.markers.push_back(aabb_marker);
   }
 
-  sf_cluster_pub.publish(marker_array);
+  sf_cluster_pub->publish(marker_array);
 }
 
 void FrontierManager::visfrtnorm(const std::vector<Eigen::Vector3f> &centers, const std::vector<Eigen::Vector3f> &normals) {
-  static ros::Publisher norm_pub = nh_.advertise<visualization_msgs::MarkerArray>("norm_directions", 1);
+  static auto norm_pub = nh_->create_publisher<visualization_msgs::msg::MarkerArray>("~/norm_directions", 1);
 
-  visualization_msgs::MarkerArray marker_array;
-  visualization_msgs::Marker marker;
-  marker.action = visualization_msgs::Marker::DELETEALL;
+  visualization_msgs::msg::MarkerArray marker_array;
+  visualization_msgs::msg::Marker marker;
+  marker.action = visualization_msgs::msg::Marker::DELETEALL;
   marker_array.markers.push_back(marker);
   for (size_t i = 0; i < centers.size(); ++i) {
-    visualization_msgs::Marker marker;
+    visualization_msgs::msg::Marker marker;
     marker.header.frame_id = "world"; // 你的坐标系名称
-    marker.header.stamp = ros::Time::now();
+    marker.header.stamp = epic_ros::now();
     marker.ns = "normal_directions";
     marker.id = i; // unique id for each marker
-    marker.type = visualization_msgs::Marker::ARROW;
-    marker.action = visualization_msgs::Marker::ADD;
+    marker.type = visualization_msgs::msg::Marker::ARROW;
+    marker.action = visualization_msgs::msg::Marker::ADD;
     // 设置箭头方向
-    geometry_msgs::Point end_point;
-    geometry_msgs::Point start_point;
+    geometry_msgs::msg::Point end_point;
+    geometry_msgs::msg::Point start_point;
     start_point.x = centers[i].x();
     start_point.y = centers[i].y();
     start_point.z = centers[i].z();
@@ -179,27 +179,27 @@ void FrontierManager::visfrtnorm(const std::vector<Eigen::Vector3f> &centers, co
     marker_array.markers.push_back(marker);
   }
 
-  norm_pub.publish(marker_array);
+  norm_pub->publish(marker_array);
 }
 
 void FrontierManager::viz_point(PointVector &pts2viz, string topic_name) {
-  static unordered_map<string, ros::Publisher> pub_map;
-  ros::Publisher occ_pub;
+  static unordered_map<string, rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr> pub_map;
+  rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr occ_pub;
   if (pub_map.count(topic_name))
     occ_pub = pub_map[topic_name];
   else {
-    occ_pub = nh_.advertise<sensor_msgs::PointCloud2>(topic_name, 5);
+    occ_pub = nh_->create_publisher<sensor_msgs::msg::PointCloud2>(topic_name, 5);
     pub_map[topic_name] = occ_pub;
   }
   pcl::PointCloud<pcl::PointXYZ> occ_cloud;
   occ_cloud.width = pts2viz.size();
   occ_cloud.height = 1;
   occ_cloud.points = pts2viz;
-  sensor_msgs::PointCloud2 occ_msg;
+  sensor_msgs::msg::PointCloud2 occ_msg;
   pcl::toROSMsg(occ_cloud, occ_msg);
-  occ_msg.header.stamp = ros::Time::now();
+  occ_msg.header.stamp = epic_ros::now();
   occ_msg.header.frame_id = "world";
-  occ_pub.publish(occ_msg);
+  occ_pub->publish(occ_msg);
 }
 
 void FrontierManager::viz_point(vector<Eigen::Vector3f> &pts2viz, string topic_name) {
@@ -217,9 +217,9 @@ void FrontierManager::viz_pocc() {
     return;
   // cout << "bucket_count: " << frtd_.label_map_.bucket_count() << endl;
   // cout << "load factor: " << frtd_.label_map_.load_factor() << endl;
-  static ros::Publisher occ_pub = nh_.advertise<sensor_msgs::PointCloud2>("occ", 5);
-  static ros::Publisher pocc_pub = nh_.advertise<sensor_msgs::PointCloud2>("pocc", 5);
-  static ros::Publisher frt_pub = nh_.advertise<sensor_msgs::PointCloud2>("frt", 5);
+  static auto occ_pub = nh_->create_publisher<sensor_msgs::msg::PointCloud2>("~/occ", 5);
+  static auto pocc_pub = nh_->create_publisher<sensor_msgs::msg::PointCloud2>("~/pocc", 5);
+  static auto frt_pub = nh_->create_publisher<sensor_msgs::msg::PointCloud2>("~/frt", 5);
   PointVector occ_pts, pocc_pts, frt_pts;
   for (auto &[bytes, label] : frtd_.label_map_) {
     // Eigen::Vector3i idx = pt_label.first;
@@ -248,18 +248,18 @@ void FrontierManager::viz_pocc() {
   frt_cloud.height = 1;
   frt_cloud.points = frt_pts;
 
-  sensor_msgs::PointCloud2 occ_msg, pocc_msg, frt_msg;
+  sensor_msgs::msg::PointCloud2 occ_msg, pocc_msg, frt_msg;
 
   pcl::toROSMsg(occ_cloud, occ_msg);
   pcl::toROSMsg(pocc_cloud, pocc_msg);
   pcl::toROSMsg(frt_cloud, frt_msg);
-  occ_msg.header.stamp = ros::Time::now();
-  pocc_msg.header.stamp = ros::Time::now();
+  occ_msg.header.stamp = epic_ros::now();
+  pocc_msg.header.stamp = epic_ros::now();
   occ_msg.header.frame_id = "world";
   pocc_msg.header.frame_id = "world";
   frt_msg.header.frame_id = "world";
 
-  occ_pub.publish(occ_msg);
-  pocc_pub.publish(pocc_msg);
-  frt_pub.publish(frt_msg);
+  occ_pub->publish(occ_msg);
+  pocc_pub->publish(pocc_msg);
+  frt_pub->publish(frt_msg);
 }

@@ -8,12 +8,12 @@
  */
 #include "pointcloud_topo/parallel_bubble_astar.h"
 
-void ParallelBubbleAstar::init(ros::NodeHandle &nh, const LIOInterface::Ptr &lidar_map) {
-  nh.param("bubble_astar/resolution_astar", resolution_, 0.1);
-  nh.param("bubble_astar/lambda_heu", lambda_heu_, 1.0);
-  nh.param("bubble_astar/allocate_num", allocate_num_, -1);
-  nh.param("bubble_astar/safe_distance", safe_distance_, -1.0);
-  nh.param("bubble_astar/debug", debug_, false);
+void ParallelBubbleAstar::init(const rclcpp::Node::SharedPtr &nh, const LIOInterface::Ptr &lidar_map) {
+  epic_ros::param(nh, "bubble_astar.resolution_astar", resolution_, 0.1);
+  epic_ros::param(nh, "bubble_astar.lambda_heu", lambda_heu_, 1.0);
+  epic_ros::param(nh, "bubble_astar.allocate_num", allocate_num_, -1);
+  epic_ros::param(nh, "bubble_astar.safe_distance", safe_distance_, -1.0);
+  epic_ros::param(nh, "bubble_astar.debug", debug_, false);
   tie_breaker_ = 1.0 + 1.0 / 1000;
   this->lidar_map_interface_ = lidar_map;
   origin_ = lidar_map->lp_->global_map_min_boundary_;
@@ -79,7 +79,7 @@ int ParallelBubbleAstar::search(const Eigen::Vector3f &start, const Eigen::Vecto
       path.swap(path_tmp);
       path.push_back((goal + curr_pos) / 2.0);
       path.push_back(goal);
-      // ROS_INFO("one shot! reach goal");
+      // RCLCPP_INFO(epic_ros::logger(), "one shot! reach goal");
       return ParallelBubbleAstar::REACH_END;
     } else {
       curr_pos += step * dir;
@@ -87,14 +87,14 @@ int ParallelBubbleAstar::search(const Eigen::Vector3f &start, const Eigen::Vecto
     }
     len -= step;
     if (len < 0) {
-      ROS_ERROR("one shot has bug");
+      RCLCPP_ERROR(epic_ros::logger(), "one shot has bug");
       exit(0);
     }
   }
   if (only_raycast) {
     return ParallelBubbleAstar::NO_PATH;
   }
-  // ROS_INFO("one shot fail");
+  // RCLCPP_INFO(epic_ros::logger(), "one shot fail");
 
   auto getHeu = [&](const Eigen::Vector3f &x1, const Eigen::Vector3f &x2) -> double {
     if (best_result) {
@@ -124,11 +124,11 @@ int ParallelBubbleAstar::search(const Eigen::Vector3f &start, const Eigen::Vecto
   curr_node->position = start;
   end_node->position = goal;
   if (!isNodeSafe(curr_node, bbox_min, bbox_max, safe_set, danger_set)) {
-    // ROS_ERROR("ParallelBubbleAstar: unsafe start point");
+    // RCLCPP_ERROR(epic_ros::logger(), "ParallelBubbleAstar: unsafe start point");
     return ParallelBubbleAstar::START_FAIL;
   }
   if (!isNodeSafe(end_node, bbox_min, bbox_max, safe_set, danger_set)) {
-    // ROS_ERROR("ParallelBubbleAstar: unsafe end point");
+    // RCLCPP_ERROR(epic_ros::logger(), "ParallelBubbleAstar: unsafe end point");
     return ParallelBubbleAstar::END_FAIL;
   }
   curr_node->g_score = 0.0;
@@ -152,7 +152,7 @@ int ParallelBubbleAstar::search(const Eigen::Vector3f &start, const Eigen::Vecto
     path.push_back(goal);
   };
 
-  ros::Time t1 = ros::Time::now();
+  rclcpp::Time t1 = epic_ros::now();
 
   while (!open_set.empty()) {
     auto curr_node = open_set.top();
@@ -161,16 +161,16 @@ int ParallelBubbleAstar::search(const Eigen::Vector3f &start, const Eigen::Vecto
       backtrack(curr_node);
       bool safe = collisionCheck_shortenPath(path);
       if (!safe) {
-        // ROS_ERROR("path just found not safe");
+        // RCLCPP_ERROR(epic_ros::logger(), "path just found not safe");
         return ParallelBubbleAstar::NO_PATH;
         // exit(1);
       }
-      // ROS_INFO_STREAM("ParallelBubbleAstar: time cost = " << (ros::Time::now() - t1).toSec() *
+      // RCLCPP_INFO_STREAM(epic_ros::logger(), "ParallelBubbleAstar: time cost = " << (epic_ros::now() - t1).seconds() *
       // 1000 << "ms");
       return ParallelBubbleAstar::REACH_END;
     }
-    if ((ros::Time::now() - t1).toSec() > timeout) {
-      // ROS_ERROR("ParallelBubbleAstar: TIME_OUT");
+    if ((epic_ros::now() - t1).seconds() > timeout) {
+      // RCLCPP_ERROR(epic_ros::logger(), "ParallelBubbleAstar: TIME_OUT");
       return ParallelBubbleAstar::TIME_OUT;
     }
     open_set.pop();
@@ -221,7 +221,7 @@ int ParallelBubbleAstar::search(const Eigen::Vector3f &start, const Eigen::Vecto
       }
     }
   }
-  // ROS_INFO("all space searched");
+  // RCLCPP_INFO(epic_ros::logger(), "all space searched");
   return ParallelBubbleAstar::NO_PATH;
 }
 

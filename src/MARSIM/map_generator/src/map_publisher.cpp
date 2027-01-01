@@ -2,28 +2,15 @@
 #include <pcl/point_cloud.h>
 #include <pcl/point_types.h>
 #include <pcl_conversions/pcl_conversions.h>
-#include <ros/ros.h>
-#include <sensor_msgs/PointCloud2.h>
+#include <epic_ros/epic_ros.hpp>
+#include <sensor_msgs/msg/point_cloud2.hpp>
 #include <pcl/common/common.h>
 
 // #include <pcl/point_types.h>
-#include <pcl/io/io.h>
 // #include <pcl/io/pcd_io.h>
-#include <pcl/visualization/cloud_viewer.h>
-#include <pcl/filters/radius_outlier_removal.h>
 #include <pcl/filters/voxel_grid.h>
-#include <pcl/filters/statistical_outlier_removal.h>
-#include <pcl/surface/mls.h>
-#include <pcl/features/normal_3d.h>
-#include <pcl/surface/gp3.h>
-#include <pcl/surface/poisson.h>
-#include <pcl/io/obj_io.h>
-#include <pcl/io/vtk_lib_io.h>
 #include <pcl/io/pcd_io.h>
-#include <pcl/io/ply_io.h>
-#include <pcl/filters/statistical_outlier_removal.h>
 #include <pcl/search/impl/kdtree.hpp>
-#include <ros/package.h>
 #include <vector>
 
 typedef pcl::PointXYZ PointT;
@@ -33,7 +20,7 @@ string file_name;
 
 int add_boundary = 0;
 int is_bridge = 0;
-double downsample_res;
+double downsample_res = 0.1;
 double map_offset_x, map_offset_y, map_offset_z;
 
 int minus_twopointcloud(pcl::PointCloud<pcl::PointXYZ> &cloud_input, pcl::PointCloud<pcl::PointXYZ> &cloud_input2, pcl::PointCloud<pcl::PointXYZ> &cloud_output)
@@ -53,28 +40,32 @@ int minus_twopointcloud(pcl::PointCloud<pcl::PointXYZ> &cloud_input, pcl::PointC
     cloud_output.points.push_back(cloud_input.points[i]);
   }
 
-  ROS_INFO("AFTER MINUS, points count = %d", cloud_output.points.size());
+  RCLCPP_INFO(epic_ros::logger(), "AFTER MINUS, points count = %zu", cloud_output.points.size());
 
   return cloud_output.points.size();
 }
 
 int main(int argc, char **argv)
 {
-  ros::init(argc, argv, "map_recorder");
-  ros::NodeHandle node("~");
+  auto node = epic_ros::init(argc, argv, "map_recorder");
 
-  node.getParam("add_boundary", add_boundary);
-  node.getParam("is_bridge", is_bridge);
-  node.getParam("downsample_res", downsample_res);
+  epic_ros::getParam(node, "add_boundary", add_boundary);
+  epic_ros::getParam(node, "is_bridge", is_bridge);
+  epic_ros::getParam(node, "downsample_res", downsample_res);
 
-  node.getParam("map_offset_x", map_offset_x);
-  node.getParam("map_offset_y", map_offset_y);
-  node.getParam("map_offset_z", map_offset_z);
+  epic_ros::getParam(node, "map_offset_x", map_offset_x);
+  epic_ros::getParam(node, "map_offset_y", map_offset_y);
+  epic_ros::getParam(node, "map_offset_z", map_offset_z);
 
-  ros::Publisher cloud_pub = node.advertise<sensor_msgs::PointCloud2>("/map_generator/global_cloud", 10, true);
+  auto cloud_pub = node->create_publisher<sensor_msgs::msg::PointCloud2>("/map_generator/global_cloud", epic_ros::latched());
+  if (argc < 2)
+  {
+    RCLCPP_FATAL(epic_ros::logger(), "usage: map_pub <map.pcd>");
+    return 1;
+  }
   file_name = argv[1];
 
-  ros::Duration(1.0).sleep();
+  epic_ros::sleep(1.0);
 
   /* load cloud from pcd */
   pcl::PointCloud<pcl::PointXYZ> cloud_temp, cloud;
@@ -88,7 +79,7 @@ int main(int argc, char **argv)
 
   if (status == -1)
   {
-    cout << "can't read file." << endl;
+    RCLCPP_FATAL(epic_ros::logger(), "cannot read map file %s", file_name.c_str());
     return -1;
   }
 
@@ -122,7 +113,7 @@ int main(int argc, char **argv)
   // reader.read<pcl::PointXYZ>(file_name2,*cloud_ply);
   // pcl::io::savePCDFile("/home/jackykong/motionplanning/FUEL_ws/src/FUEL/meshmap/hku_demo_pcd.pcd",*cloud_ply);
 
-  ROS_INFO("SUCCESS LOAD PCD FILE");
+  RCLCPP_INFO(epic_ros::logger(), "SUCCESS LOAD PCD FILE");
 
   // filter
   pcl::VoxelGrid<pcl::PointXYZ> _voxel_sampler;
@@ -167,7 +158,7 @@ int main(int argc, char **argv)
 
   pcl::getMinMax3D(cloud, global_mapmin, global_mapmax);
 
-  ROS_WARN("Map bound: x=%f,%f, y=%f,%f, z=%f,%f", global_mapmin.x, global_mapmax.x, global_mapmin.y, global_mapmax.y, global_mapmin.z, global_mapmax.z);
+  RCLCPP_WARN(epic_ros::logger(), "Map bound: x=%f,%f, y=%f,%f, z=%f,%f", global_mapmin.x, global_mapmax.x, global_mapmin.y, global_mapmax.y, global_mapmin.z, global_mapmax.z);
 
   if (add_boundary == 1)
   {
@@ -189,7 +180,7 @@ int main(int argc, char **argv)
     int box_x = (max_x - min_x) * 10;
     int box_y = (max_y - min_y) * 10;
     int box_z = (max_z - min_z) * 10;
-    ROS_WARN("Map bound: x=%d,%d, y=%d,%d, z=%d,%d", max_x, min_x, max_y, min_y, max_z, min_z);
+    RCLCPP_WARN(epic_ros::logger(), "Map bound: x=%d,%d, y=%d,%d, z=%d,%d", max_x, min_x, max_y, min_y, max_z, min_z);
     // draw six plane
     cloud_boundary.width = ((box_x + add_length) * (box_y + add_length) * (box_z + 6) - (box_x - add_length) * (box_y - add_length) * (box_z - 2)); // points number
     cloud_boundary.height = 1;
@@ -258,7 +249,7 @@ int main(int argc, char **argv)
 
     cloud = cloud_boundary + cloud;
 
-    ROS_INFO("ADD BOUNDARY!!!");
+    RCLCPP_INFO(epic_ros::logger(), "ADD BOUNDARY!!!");
   }
 
   // pcl::VoxelGrid<pcl::PointXYZ> _voxel_sampler;
@@ -330,8 +321,6 @@ int main(int argc, char **argv)
   //   tree2->setInputCloud(cloud_with_normals);
 
   //   // // 三角化
-  pcl::GreedyProjectionTriangulation<pcl::PointNormal> gp3; // 定义三角化对象
-  pcl::PolygonMesh triangles;                               // 存储最终三角化的网络模型
 
   //   // 设置三角化参数
   //   gp3.setSearchRadius(0.1);  //设置搜索时的半径，也就是KNN的球半径
@@ -362,10 +351,10 @@ int main(int argc, char **argv)
 
   // cout << "Publishing map..." << endl;
 
-  sensor_msgs::PointCloud2 msg;
+  sensor_msgs::msg::PointCloud2 msg;
   pcl::toROSMsg(cloud, msg);
   msg.header.frame_id = "world";
-  ROS_INFO("Map point size = %d", cloud.points.size());
+  RCLCPP_INFO(epic_ros::logger(), "Map point size = %zu", cloud.points.size());
 
   // write files
   //  std::string pkg_path("/home/jackykong/motionplanning/FUEL_ws/src/Exploration_sim/uav_simulator/map_generator/resource");
@@ -373,36 +362,23 @@ int main(int argc, char **argv)
   //  if(pcl::io::savePCDFileASCII (pkg_path+pcd_name+".pcd", cloud)>=0)
   //  {std::cerr << "Saved  " << pcd_name<<".pcd"<< std::endl;}
 
-  // ros::Publisher minus_cloud_pub = node.advertise<sensor_msgs::PointCloud2>("/minus_cloud", 10, true);
+  // auto minus_cloud_pub = node->create_publisher<sensor_msgs::msg::PointCloud2>("/minus_cloud", epic_ros::latched());
   // pcl::PointCloud<pcl::PointXYZ> cloud_minus, cloud_output;
   // status = pcl::io::loadPCDFile<pcl::PointXYZ>("/home/jackykong/motionplanning/FUEL_ws/src/Exploration_sim/octomap_mapping/octomap_server/data/FUEL_WATERTRE03NEW2.pcd", cloud_minus);
   // if (status == -1)
   // {
-  //   cout << "can't read file." << endl;
+  //   RCLCPP_FATAL(epic_ros::logger(), "cannot read map file %s", file_name.c_str());
   //   return -1;
   // }
   // minus_twopointcloud(cloud,cloud_minus,cloud_output);
-  // sensor_msgs::PointCloud2 minus_msg;
+  // sensor_msgs::msg::PointCloud2 minus_msg;
   // pcl::toROSMsg(cloud_output, minus_msg);
   // minus_msg.header.frame_id = "world";
 
-  int count = 0;
-  while (ros::ok()) //! viewer->wasStopped()
-  {
-
-    // viewer->spinOnce(100);
-    // boost::this_thread::sleep(boost::posix_time::microseconds(100000));
-
-    ros::Duration(1.0).sleep();
-    cloud_pub.publish(msg);
-    // minus_cloud_pub.publish(minus_msg);
-    ++count;
-    if (count > 10)
-    {
-      break;
-    }
-  }
+  // The publisher is latched, so anything that starts later (RViz, the CPU
+  // renderer) still gets the map for as long as this node is running.
+  cloud_pub->publish(msg);
   cout << "finish publish map." << endl;
 
-  return 0;
+  epic_ros::spinAndExit(node);
 }

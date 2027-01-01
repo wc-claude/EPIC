@@ -9,7 +9,7 @@
 
 #pragma once
 #include <Eigen/Eigen>
-#include <geometry_msgs/Point.h>
+#include <geometry_msgs/msg/point.hpp>
 #include <omp.h>
 #include <pcl/common/distances.h>
 
@@ -21,16 +21,15 @@
 #include <pcl/point_cloud.h>
 #include <pcl/point_types.h>
 #include <pcl_conversions/pcl_conversions.h>
-#include <pcl_ros/point_cloud.h>
 #include <pointcloud_topo/parallel_bubble_astar.h>
 #include <random>
-#include <ros/ros.h>
+#include <epic_ros/epic_ros.hpp>
 #include <thread>
 #include <lidar_map/lidar_map.h>
 #include <unordered_map>
 #include <unordered_set>
-#include <visualization_msgs/Marker.h>
-#include <visualization_msgs/MarkerArray.h>
+#include <visualization_msgs/msg/marker.hpp>
+#include <visualization_msgs/msg/marker_array.hpp>
 using namespace std;
 
 struct Vector3iHash {
@@ -191,7 +190,7 @@ class TopoGraph {
 public:
   TopoGraph(float res = 0.1) : check_pts_octree_(res) {}
 
-  ros::NodeHandle nh;
+  rclcpp::Node::SharedPtr nh;
 
   typedef std::unordered_map<Eigen::Vector3i, TopoNode::Ptr, Vector3iHash> HashMap;
   TopoNode::Ptr odom_node_;
@@ -229,7 +228,7 @@ public:
   RegionNode::Ptr getRegionNode(const Eigen::Vector3i &region_idx_);
   bool graphSearch(const TopoNode::Ptr &start_node, const TopoNode::Ptr &end_node, std::vector<TopoNode::Ptr> &path, double time_out,
                    bool kino = false, std::unordered_set<pair<TopoNode::Ptr, TopoNode::Ptr>, PairPtrHash> last_path = {});
-  void init(ros::NodeHandle &nh, LIOInterface::Ptr &lidar_map, ParallelBubbleAstar::Ptr &parallel_bubble_astar);
+  void init(const rclcpp::Node::SharedPtr &nh, LIOInterface::Ptr &lidar_map, ParallelBubbleAstar::Ptr &parallel_bubble_astar);
   void cauculateMemoryConsumption();
   double getPathLength(const vector<TopoNode::Ptr> &topo_path);
 

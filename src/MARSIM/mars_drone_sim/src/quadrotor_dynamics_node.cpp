@@ -1,16 +1,16 @@
 
-#include <nav_msgs/Odometry.h>
-#include <ros/ros.h>
-#include <sensor_msgs/Imu.h>
+#include <nav_msgs/msg/odometry.hpp>
+#include <epic_ros/epic_ros.hpp>
+#include <sensor_msgs/msg/imu.hpp>
 #include <quadrotor_dynamics.hpp>
-#include <std_msgs/Float32MultiArray.h>
+#include <std_msgs/msg/float32_multi_array.hpp>
 
 using namespace std;
 using namespace Eigen;
 
-std_msgs::Float32MultiArray RPM_msg;
-Vector4d RPM_input;
-void RPMCallbck(const std_msgs::Float32MultiArray& msg)
+std_msgs::msg::Float32MultiArray RPM_msg;
+Vector4d RPM_input = Vector4d::Zero();
+void RPMCallbck(const std_msgs::msg::Float32MultiArray& msg)
 {
     RPM_msg = msg;
     RPM_input<< RPM_msg.data[0], RPM_msg.data[1],RPM_msg.data[2],RPM_msg.data[3];
@@ -18,25 +18,26 @@ void RPMCallbck(const std_msgs::Float32MultiArray& msg)
 
 int main(int argc, char** argv)
 {
-    ros::init(argc, argv, "quadrotor_dynamics");
-
-    ros::NodeHandle n("~");
+    auto n = epic_ros::init(argc, argv, "quadrotor_dynamics");
 
 
     double init_x, init_y, init_z,mass;
     double simulation_rate;
     std::string quad_name;
-    n.param("mass", mass, 0.9);
-    n.param("init_state_x", init_x, 0.0);
-    n.param("init_state_y", init_y, 0.0);
-    n.param("init_state_z", init_z, 1.0);
-    n.param("simulation_rate", simulation_rate, 200.0);
-    n.param("quadrotor_name", quad_name, std::string("quadrotor"));
+    epic_ros::param(n, "mass", mass, 0.9);
+    epic_ros::param(n, "init_state_x", init_x, 0.0);
+    epic_ros::param(n, "init_state_y", init_y, 0.0);
+    epic_ros::param(n, "init_state_z", init_z, 1.0);
+    epic_ros::param(n, "simulation_rate", simulation_rate, 200.0);
+    epic_ros::param(n, "quadrotor_name", quad_name, std::string("quadrotor"));
 
-    ros::Publisher odom_pub = n.advertise<nav_msgs::Odometry>("odom", 100);
-    ros::Publisher imu_pub = n.advertise<sensor_msgs::Imu>("imu", 10);
-    // ros::Subscriber cmd_sub = n.subscribe("cmd", 100, &cmd_callback, ros::TransportHints().tcpNoDelay());
-    ros::Subscriber rpm_sub = n.subscribe("cmd_RPM", 100, RPMCallbck);
+    auto odom_pub = n->create_publisher<nav_msgs::msg::Odometry>("~/odom", 100);
+    auto imu_pub = n->create_publisher<sensor_msgs::msg::Imu>("~/imu", 10);
+    // auto cmd_sub = n.subscribe("cmd", 100, &cmd_callback, ros::TransportHints().tcpNoDelay());
+    auto rpm_sub = epic_ros::subscribeAll<std_msgs::msg::Float32MultiArray>(
+        n, "~/cmd_RPM", 100, [](const std_msgs::msg::Float32MultiArray::ConstSharedPtr &msg) { RPMCallbck(*msg); });
+    rclcpp::executors::SingleThreadedExecutor executor;
+    executor.add_node(n);
 
 
     Matrix3d Internal_mat;
@@ -53,23 +54,23 @@ int main(int argc, char** argv)
     actuator << 0.0,0.0,0.0,0.0;
     // quadrotor.setActuatoroutput(actuator);
 
-    ros::Rate rate(simulation_rate);
+    rclcpp::Rate rate(simulation_rate);
     rate.sleep();
 
-    ros::Time last_time = ros::Time::now();
-    while(n.ok())
+    rclcpp::Time last_time = epic_ros::now();
+    while(rclcpp::ok())
     {
-        ros::spinOnce();
-        ROS_INFO("RPM_input = %.2f,%.2f,%.2f,%.2f",RPM_input(0),RPM_input(1),RPM_input(2),RPM_input(3));
+        executor.spin_some();
+        RCLCPP_DEBUG(epic_ros::logger(), "RPM_input = %.2f,%.2f,%.2f,%.2f",RPM_input(0),RPM_input(1),RPM_input(2),RPM_input(3));
         quadrotor.setRPM(RPM_input);
 
-        ros::Time now_time = ros::Time::now();
-        // ROS_INFO("dt = %lf", (now_time-last_time).toSec());
-        quadrotor.step_forward((now_time-last_time).toSec());
+        rclcpp::Time now_time = epic_ros::now();
+        // RCLCPP_INFO(epic_ros::logger(), "dt = %lf", (now_time-last_time).seconds());
+        quadrotor.step_forward((now_time-last_time).seconds());
         last_time = now_time;
 
         //publish odometry
-        nav_msgs::Odometry odom;
+        nav_msgs::msg::Odometry odom;
         odom.header.frame_id = "world";
         odom.header.stamp = now_time;
         Vector3d pos,vel,acc,angular_vel,angular_vel_world;
@@ -79,9 +80,8 @@ int main(int argc, char** argv)
         angular_vel = quadrotor.getAngularVel();
         Vector4d quat;
         quat = quadrotor.getQuat();
-        Matrix3d R_body2world;
+        const Matrix3d R_body2world = quadrotor.getR();
         angular_vel_world = R_body2world*angular_vel;
-        R_body2world = quadrotor.getR();
         odom.pose.pose.position.x = pos(0);
         odom.pose.pose.position.y = pos(1);
         odom.pose.pose.position.z = pos(2);
@@ -95,13 +95,13 @@ int main(int argc, char** argv)
         odom.twist.twist.angular.x = angular_vel_world(0);
         odom.twist.twist.angular.y = angular_vel_world(1);
         odom.twist.twist.angular.z = angular_vel_world(2);
-        odom_pub.publish(odom);
+        odom_pub->publish(odom);
 
-        ROS_INFO("Odom = %f,%f,%f, %f,%f,%f,%f",pos(0),pos(1),pos(2),quat(0),quat(1),quat(2),quat(3));
+        RCLCPP_DEBUG(epic_ros::logger(), "Odom = %f,%f,%f, %f,%f,%f,%f",pos(0),pos(1),pos(2),quat(0),quat(1),quat(2),quat(3));
 
         //imu generate
-        sensor_msgs::Imu imu_msg;
-        imu_msg.header.frame_id = "/" + quad_name;
+        sensor_msgs::msg::Imu imu_msg;
+        imu_msg.header.frame_id = quad_name;
         imu_msg.header.stamp = now_time;
         imu_msg.orientation.w = quat(0);
         imu_msg.orientation.x = quat(1);
@@ -114,7 +114,7 @@ int main(int argc, char** argv)
         imu_msg.linear_acceleration.x = acc(0);
         imu_msg.linear_acceleration.y = acc(1);
         imu_msg.linear_acceleration.z = acc(2);
-        imu_pub.publish(imu_msg);
+        imu_pub->publish(imu_msg);
 
         rate.sleep();
     }

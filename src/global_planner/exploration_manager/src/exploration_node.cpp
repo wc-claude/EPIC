@@ -13,7 +13,7 @@
 #include <frontier_manager/frontier_manager.h>
 #include <plan_manage/backward.hpp>
 #include <plan_manage/planner_manager.h>
-#include <ros/ros.h>
+#include <epic_ros/epic_ros.hpp>
 
 namespace backward {
 backward::SignalHandling sh;
@@ -22,8 +22,7 @@ backward::SignalHandling sh;
 using namespace fast_planner;
 
 int main(int argc, char **argv) {
-  ros::init(argc, argv, "exploration_node");
-  ros::NodeHandle nh("~");
+  auto nh = epic_ros::init(argc, argv, "exploration_node");
   LIOInterface::Ptr lio_interface = std::make_shared<LIOInterface>();
   ParallelBubbleAstar::Ptr parallel_path_finder =
       std::make_shared<ParallelBubbleAstar>();
@@ -43,8 +42,6 @@ int main(int argc, char **argv) {
   explore_manager->initialize(nh, frontier_manager, planner_manager);
   expl_fsm.init(nh, explore_manager);
 
-  ros::Duration(1.0).sleep();
-  ros::spin();
-  ros::shutdown();
-  return 0;
+  epic_ros::sleep(1.0);
+  epic_ros::spinAndExit(nh);
 }

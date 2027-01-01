@@ -935,7 +935,7 @@ public:
     int ret = lbfgs::lbfgs_optimize(x, minCostFunctional, &GCOPTER_PolytopeSFC::costFunctional,
                                     nullptr, nullptr, this, lbfgs_params);
     // if (ret == lbfgs::LBFGSERR_MINIMUMSTEP) {
-    //   ROS_ERROR("min-step!!!!");
+    //   RCLCPP_ERROR(epic_ros::logger(), "min-step!!!!");
     //   Eigen::Vector3d start = headPVAJ.col(0);
     //   Eigen::Vector3d end = tailPVAJ.col(0);
     //   if ((start - end).norm() > 0.5) {

@@ -1,36 +1,28 @@
-cmake_minimum_required(VERSION 2.8.3)
+cmake_minimum_required(VERSION 3.16)
 project(waypoint_generator)
-find_package(Eigen3 REQUIRED)
-include_directories(${EIGEN3_INCLUDE_DIR})
-set(CMAKE_VERBOSE_MAKEFILE "true")
-include(CheckCXXCompilerFlag)
-CHECK_CXX_COMPILER_FLAG("-std=c++14" COMPILER_SUPPORTS_CXX11)
-CHECK_CXX_COMPILER_FLAG("-std=c++0x" COMPILER_SUPPORTS_CXX0X)
-if(COMPILER_SUPPORTS_CXX11)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++14")
-elseif(COMPILER_SUPPORTS_CXX0X)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++0x")
-else()
-        message(STATUS "The compiler ${CMAKE_CXX_COMPILER} has no C++11 support. Please use a different C++ compiler.")
+
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
 endif()
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_FLAGS_RELEASE "-O3")
 
-set(ADDITIONAL_CXX_FLAG "-Wall -O3 -march=native")
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${ADDITIONAL_CXX_FLAG}")
+find_package(ament_cmake REQUIRED)
+find_package(epic_ros REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
+find_package(Eigen3 REQUIRED)
 
-find_package(catkin REQUIRED COMPONENTS
-  roscpp
-  tf
-  nav_msgs
-)
-catkin_package()
+add_executable(waypoint_generator
+  src/waypoint_generator.cpp)
+ament_target_dependencies(waypoint_generator
+  epic_ros
+  geometry_msgs
+  nav_msgs)
+target_link_libraries(waypoint_generator Eigen3::Eigen)
 
-include_directories(include)
-include_directories(
-  ${catkin_INCLUDE_DIRS}
-)
+install(TARGETS waypoint_generator
+  DESTINATION lib/${PROJECT_NAME})
 
-add_executable(waypoint_generator src/waypoint_generator.cpp)
-
-target_link_libraries(waypoint_generator
-   ${catkin_LIBRARIES}
-)
+ament_package()

@@ -8,60 +8,60 @@
  */
 #include <frontier_manager/frontier_manager.h>
 #include <pcl/filters/voxel_grid.h>
-#include <visualization_msgs/MarkerArray.h>
+#include <visualization_msgs/msg/marker_array.hpp>
 size_t ByteArrayRaw::size = 0;
-void FrontierManager::init(ros::NodeHandle &nh, LIOInterface::Ptr &lio_interface,
+void FrontierManager::init(const rclcpp::Node::SharedPtr &nh, LIOInterface::Ptr &lio_interface,
                            TopoGraph::Ptr graph) {
   nh_ = nh;
   graph_ = graph;
   lidar_map_interface_ = lio_interface;
-  nh.getParam("FrontierManager/cell_size", frtp_.cell_size_);
+  epic_ros::getParam(nh, "FrontierManager.cell_size", frtp_.cell_size_);
   frtp_.inv_cell_size_ = 1 / frtp_.cell_size_;
-  nh.getParam("FrontierManager/noise_cell_range", frtp_.noise_cell_range_);
-  nh.getParam("FrontierManager/good_observation_direction_score",
+  epic_ros::getParam(nh, "FrontierManager.noise_cell_range", frtp_.noise_cell_range_);
+  epic_ros::getParam(nh, "FrontierManager.good_observation_direction_score",
               frtp_.good_observation_direction_score_);
-  nh.getParam("FrontierManager/good_observation_trust_length",
+  epic_ros::getParam(nh, "FrontierManager.good_observation_trust_length",
               frtp_.good_observation_trust_length_);
-  nh.getParam("FrontierManager/good_observation_force_trust_length",
+  epic_ros::getParam(nh, "FrontierManager.good_observation_force_trust_length",
               frtp_.good_observation_force_trust_length_);
-  nh.getParam("FrontierManager/update_length", frtp_.update_length_);
-  nh.getParam("FrontierManager/view_frt", frtp_.view_frt_);
-  nh.getParam("FrontierManager/view_cluster", frtp_.view_cluster_);
+  epic_ros::getParam(nh, "FrontierManager.update_length", frtp_.update_length_);
+  epic_ros::getParam(nh, "FrontierManager.view_frt", frtp_.view_frt_);
+  epic_ros::getParam(nh, "FrontierManager.view_cluster", frtp_.view_cluster_);
 
-  nh.getParam("FrontierManager/cluster_min_radius", frtp_.cluster_min_radius_);
-  nh.getParam("FrontierManager/cluster_min_size", frtp_.cluster_min_size_);
-  nh.getParam("FrontierManager/cluster_max_size", frtp_.cluster_radius_);
-  nh.getParam("FrontierManager/cluster_direction_radius",
+  epic_ros::getParam(nh, "FrontierManager.cluster_min_radius", frtp_.cluster_min_radius_);
+  epic_ros::getParam(nh, "FrontierManager.cluster_min_size", frtp_.cluster_min_size_);
+  epic_ros::getParam(nh, "FrontierManager.cluster_max_size", frtp_.cluster_radius_);
+  epic_ros::getParam(nh, "FrontierManager.cluster_direction_radius",
               frtp_.cluster_direction_radius_);
-  nh.getParam("FrontierManager/cluster_minmum_point_num",
+  epic_ros::getParam(nh, "FrontierManager.cluster_minmum_point_num",
               frtp_.cluster_minmum_point_num_);
 
   // frt_cluster_ptr_.reset(new FrontierCluster);
   // frt_cluster_ptr_->init(nh);
 
-  nh.getParam("ViewpointManager/sample_pillar_height_layer_num",
+  epic_ros::getParam(nh, "ViewpointManager.sample_pillar_height_layer_num",
               vpp_.sample_pillar_height_layer_num_);
-  nh.getParam("ViewpointManager/sample_pillar_radius_layer_num",
+  epic_ros::getParam(nh, "ViewpointManager.sample_pillar_radius_layer_num",
               vpp_.sample_pillar_radius_layer_num_);
-  nh.getParam("ViewpointManager/sample_pillar_circle_sample_num",
+  epic_ros::getParam(nh, "ViewpointManager.sample_pillar_circle_sample_num",
               vpp_.sample_pillar_circle_sample_num_);
-  nh.getParam("ViewpointManager/sample_pillar_max_height",
+  epic_ros::getParam(nh, "ViewpointManager.sample_pillar_max_height",
               vpp_.sample_pillar_max_height_);
-  nh.getParam("ViewpointManager/sample_pillar_min_height",
+  epic_ros::getParam(nh, "ViewpointManager.sample_pillar_min_height",
               vpp_.sample_pillar_min_height_);
-  nh.getParam("ViewpointManager/sample_pillar_min_radius",
+  epic_ros::getParam(nh, "ViewpointManager.sample_pillar_min_radius",
               vpp_.sample_pillar_min_radius_);
-  nh.getParam("ViewpointManager/sample_pillar_max_radius",
+  epic_ros::getParam(nh, "ViewpointManager.sample_pillar_max_radius",
               vpp_.sample_pillar_max_radius_);
 
-  nh.getParam("ViewpointManager/consider_range", vpp_.consider_range_);
-  nh.getParam("ViewpointManager/global_recluster_size",
+  epic_ros::getParam(nh, "ViewpointManager.consider_range", vpp_.consider_range_);
+  epic_ros::getParam(nh, "ViewpointManager.global_recluster_size",
               vpp_.global_recluster_size_);
-  nh.getParam("ViewpointManager/local_tsp_size", vpp_.local_tsp_size_);
+  epic_ros::getParam(nh, "ViewpointManager.local_tsp_size", vpp_.local_tsp_size_);
 
-  nh.getParam("lidar_perception/fov_viewpoint_up", vpp_.fov_up_);
-  nh.getParam("lidar_perception/lidar_pitch", vpp_.lidar_pitch_);
-  nh.getParam("lidar_perception/fov_viewpoint_down", vpp_.fov_down_);
+  epic_ros::getParam(nh, "lidar_perception.fov_viewpoint_up", vpp_.fov_up_);
+  epic_ros::getParam(nh, "lidar_perception.lidar_pitch", vpp_.lidar_pitch_);
+  epic_ros::getParam(nh, "lidar_perception.fov_viewpoint_down", vpp_.fov_down_);
 
   vpp_.view_direction_range_ = cos(vpp_.view_direction_range_ * M_PI / 180.0);
   vpp_.fov_up_ = vpp_.fov_up_ * M_PI / 180.0;
@@ -235,7 +235,7 @@ void FrontierManager::get_cells_2_update(
 void FrontierManager::get_pts_in_cells(
     const vector<Eigen::Vector3i> &cells_2_update,
     vector<PointVector> &pts_inside) {
-  ros::Time t1 = ros::Time::now();
+  rclcpp::Time t1 = epic_ros::now();
   pts_inside.clear();
   pts_inside.resize(cells_2_update.size());
   omp_set_num_threads(4);
@@ -250,7 +250,7 @@ void FrontierManager::get_pts_in_cells(
     vector<float> t;
     lidar_map_interface_->KNN(pt, 15, pts_inside[i], t);
   }
-  // ROS_INFO("get_pts_in_cells time cost: %f", (ros::Time::now() - t1).toSec()
+  // RCLCPP_INFO(epic_ros::logger(), "get_pts_in_cells time cost: %f", (epic_ros::now() - t1).seconds()
   // * 1000.0);
 }
 
@@ -326,7 +326,7 @@ void FrontierManager::update_lidar_pt_gap(const vector<float> &depth) {
       }
     }
   }
-  ros::Time t4 = ros::Time::now();
+  rclcpp::Time t4 = epic_ros::now();
 
   cv::Mat img_gap = cv::Mat::zeros(100, 200, CV_8UC1);
   cv::Mat img_depth = cv::Mat::zeros(100, 200, CV_32FC1);
@@ -502,7 +502,7 @@ void FrontierManager::idx2pos(const Eigen::Vector3i &idx, PointType &pt) {
 void FrontierManager::computeNormal(const PointVector &local_pts,
                                     Eigen::Vector3f &normal) {
   if (local_pts.size() < 3) {
-    ROS_ERROR("computeNormal input size < 3");
+    RCLCPP_ERROR(epic_ros::logger(), "computeNormal input size < 3");
     exit(1);
   }
   Eigen::Vector3f center(0.0, 0.0, 0.0);
@@ -526,7 +526,7 @@ void FrontierManager::computeNormalCell(const PointVector &local_pts,
                                         Eigen::Vector3f &normal,
                                         Eigen::Vector3f &center) {
   if (local_pts.size() < 3) {
-    ROS_ERROR("computeNormal input size < 3");
+    RCLCPP_ERROR(epic_ros::logger(), "computeNormal input size < 3");
     exit(1);
   }
   center = Eigen::Vector3f(0.0f, 0.0f, 0.0f);
@@ -643,11 +643,11 @@ void FrontierManager::updateFrontierClusters(
     return false;
   };
 
-  ros::Time t1 = ros::Time::now();
+  rclcpp::Time t1 = epic_ros::now();
   vector<Eigen::Vector3i> cells_2_update;
   update_lidar_pos();
   // Step1: 更新视角
-  ros::Time t2 = ros::Time::now();
+  rclcpp::Time t2 = epic_ros::now();
   static vector<PointVector> pts_vec;
   static int idx = 0;
   if (pts_vec.size() < 5) {
@@ -691,7 +691,7 @@ void FrontierManager::updateFrontierClusters(
   }
   viz_point(bad_observation, "bad_obs");
   viz_point(good_observation, "good_obs");
-  // cout << "update and vizgap: " << (ros::Time::now() - t2).toSec() * 1000
+  // cout << "update and vizgap: " << (epic_ros::now() - t2).seconds() * 1000
   // <<"----------------------------------------"<< endl;
   unordered_set<Eigen::Vector3i, Vector3i_Hash> old_frt_cells;
   old_frt_cells.reserve(cells_2_update.size());
@@ -699,7 +699,7 @@ void FrontierManager::updateFrontierClusters(
     if (get_state(cell) == FRONTIER_DIS || get_state(cell) == FRONTIER_DIR)
       old_frt_cells.insert(cell);
   }
-  // cout << "get_cells_2_update: " << (ros::Time::now() - t1).toSec() * 1000 <<
+  // cout << "get_cells_2_update: " << (epic_ros::now() - t1).seconds() * 1000 <<
   // "----------------------------------------"<< endl;
 
   /*
@@ -708,7 +708,7 @@ void FrontierManager::updateFrontierClusters(
   距离特别短 ->good
   */
 
-  ros::Time t3 = ros::Time::now();
+  rclcpp::Time t3 = epic_ros::now();
 
   // Step2: 分类，距离特别短的->good, 距离合适 && 视角合理->good
   vector<Eigen::Vector3i> cells_2_box_search;
@@ -744,13 +744,13 @@ void FrontierManager::updateFrontierClusters(
   // Step3: 分类，距离过长 || 视角过大->bad ,
   // 但要计算法向量判断一下是否是噪声点，如果是噪声点也设成good
   vector<PointVector> pts_inside;
-  // cout << "prepare && split dense node: " << (ros::Time::now() - t3).toSec()
+  // cout << "prepare && split dense node: " << (epic_ros::now() - t3).seconds()
   // * 1000 << endl;
-  ros::Time t4_ = ros::Time::now();
+  rclcpp::Time t4_ = epic_ros::now();
   get_pts_in_cells(cells_2_box_search, pts_inside);
-  // cout << "get_pts_in_cells " << (ros::Time::now() - t4_).toSec() * 1000 <<
+  // cout << "get_pts_in_cells " << (epic_ros::now() - t4_).seconds() * 1000 <<
   // endl;
-  ros::Time t4 = ros::Time::now();
+  rclcpp::Time t4 = epic_ros::now();
 
   // 全都设置成sparse先
   unordered_set<Eigen::Vector3i, Vector3i_Hash> old_frt_set;
@@ -808,7 +808,7 @@ void FrontierManager::updateFrontierClusters(
       } else if (bad_dir_set.count(cell)) {
         frtd_.label_map_[bytes] = FRONTIER_DIR;
       } else {
-        ROS_ERROR("wtf 885");
+        RCLCPP_ERROR(epic_ros::logger(), "wtf 885");
         exit(1);
       }
       if (old_frt_set.count(cell) == 0) {
@@ -821,8 +821,8 @@ void FrontierManager::updateFrontierClusters(
     }
   }
 
-  // cout << "set normal " << (ros::Time::now() - t4).toSec() * 1000 << endl;
-  ros::Time t5 = ros::Time::now();
+  // cout << "set normal " << (epic_ros::now() - t4).seconds() * 1000 << endl;
+  rclcpp::Time t5 = epic_ros::now();
   PointVector updated_frt_pts;
   for (auto &cell : old_frt_cells) {
     if (get_state(cell) != FRONTIER_DIR && get_state(cell) != FRONTIER_DIS) {
@@ -1255,9 +1255,9 @@ void FrontierManager::removeUnreachableViewpoints(
     }
   }
 
-  ros::Time t1 = ros::Time::now();
+  rclcpp::Time t1 = epic_ros::now();
   graph_->insertNodes(nodes2insert, true); // only_raycast=true 可以显著加速
-  ros::Time t2 = ros::Time::now();
+  rclcpp::Time t2 = epic_ros::now();
   vector<bool> vp_cluster_kept;
   vp_cluster_kept.resize(nodes2insert.size(), true);
   // 可以并行
@@ -1329,15 +1329,15 @@ void FrontierManager::printMemoryCost() {
        << "(" << to_string(frtp_.idx_byte_size_) << " + 2) * " << label_map_size
        << " = " << (float(label_map_size * (frtp_.idx_byte_size_ + 2)) / 1024.0)
        << "KB" << endl;
-  static ros::Publisher mem_pub =
-      nh_.advertise<std_msgs::Float32>("/mem_cost", 1);
-  static ros::Publisher mem_pub_2 =
-      nh_.advertise<std_msgs::Float32>("/mem_cost_2", 1);
-  static ros::Publisher mem_pub_3 =
-      nh_.advertise<std_msgs::Float32>("/mem_cost_3", 1);
-  std_msgs::Float32 msg, msg_2, msg_3;
+  static auto mem_pub =
+      nh_->create_publisher<std_msgs::msg::Float32>("/mem_cost", 1);
+  static auto mem_pub_2 =
+      nh_->create_publisher<std_msgs::msg::Float32>("/mem_cost_2", 1);
+  static auto mem_pub_3 =
+      nh_->create_publisher<std_msgs::msg::Float32>("/mem_cost_3", 1);
+  std_msgs::msg::Float32 msg, msg_2, msg_3;
   msg.data = (float(label_map_size * (frtp_.idx_byte_size_ + 2)) / 1024.0);
-  mem_pub.publish(msg);
+  mem_pub->publish(msg);
   // 4+2 -> 4+1+8
   msg_2.data =
       (float(label_map_size * (frtp_.idx_byte_size_ + 1 + 8)) / 1024.0);
@@ -1348,8 +1348,8 @@ void FrontierManager::printMemoryCost() {
 
   cout << "frt_map_size2 = " << msg_2.data << endl;
   cout << "frt_map_size3 = " << msg_3.data << endl;
-  mem_pub_2.publish(msg_2);
-  mem_pub_3.publish(msg_3);
+  mem_pub_2->publish(msg_2);
+  mem_pub_3->publish(msg_3);
 }
 inline void
 FrontierManager::Sphere_PosToIndex(const Eigen::Vector3f &lidar_center,

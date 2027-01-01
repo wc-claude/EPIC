@@ -1,13 +1,14 @@
-#include <nav_msgs/Odometry.h>
-#include <nav_msgs/Path.h>
+#include <geometry_msgs/msg/pose_stamped.hpp>
+#include <nav_msgs/msg/odometry.hpp>
+#include <nav_msgs/msg/path.hpp>
 #include <pcl/filters/voxel_grid.h>
 #include <pcl/kdtree/kdtree_flann.h>
 #include <pcl/point_cloud.h>
 #include <pcl/point_types.h>
 #include <pcl/search/kdtree.h>
 #include <pcl_conversions/pcl_conversions.h>
-#include <ros/ros.h>
-#include <sensor_msgs/PointCloud2.h>
+#include <epic_ros/epic_ros.hpp>
+#include <sensor_msgs/msg/point_cloud2.hpp>
 #include <Eigen/Dense>
 #include <fstream>
 #include <iostream>
@@ -18,12 +19,12 @@
 #include <cmath>
 #include <tr1/unordered_map>
 #include "FOV_Checker/FOV_Checker.h"
-#include <ros/package.h>
+#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <stdlib.h>
 #include <time.h>
 #include <tf2_ros/transform_broadcaster.h>
-#include <geometry_msgs/TransformStamped.h>
-#include <sensor_msgs/Image.h>
+#include <geometry_msgs/msg/transform_stamped.hpp>
+#include <sensor_msgs/msg/image.hpp>
 #include <pcl/common/transforms.h>
 #include <cv_bridge/cv_bridge.h>
 #include <opencv2/highgui/highgui.hpp>
@@ -67,22 +68,29 @@ struct polar3D
   float r;
 };
 
-ros::Publisher pub_cloud, pub_pose, pub_intercloud, pub_dyncloud, pub_uavcloud, depth_img_pub_, comp_time_pub;
+rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pub_cloud;
+rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr pub_pose;
+rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pub_intercloud;
+rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pub_dyncloud;
+rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pub_uavcloud;
+rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr depth_img_pub_;
+rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr comp_time_pub;
 
-sensor_msgs::PointCloud2 local_map_pcl;
-sensor_msgs::PointCloud2 local_depth_pcl;
+sensor_msgs::msg::PointCloud2 local_map_pcl;
+sensor_msgs::msg::PointCloud2 local_depth_pcl;
 
-ros::Subscriber odom_sub, UAV_odom_sub;
-ros::Subscriber global_map_sub, local_map_sub;
+rclcpp::SubscriptionBase::SharedPtr odom_sub, UAV_odom_sub;
+rclcpp::SubscriptionBase::SharedPtr global_map_sub, local_map_sub;
 
-ros::Timer local_sensing_timer, pose_timer, dynobj_timer;
+rclcpp::TimerBase::SharedPtr local_sensing_timer, pose_timer, dynobj_timer;
 
 bool has_global_map(false);
 bool has_local_map(false);
+rclcpp::Node::SharedPtr node_;
 bool has_odom(false);
 bool has_dyn_map(false);
 
-nav_msgs::Odometry odom_;
+nav_msgs::msg::Odometry odom_;
 Eigen::Matrix4d sensor2body, sensor2world;
 
 int output_pcd;
@@ -131,20 +139,19 @@ int dyn_mode;
 Eigen::Vector3d map_min, map_max;
 int dyn_obs_diff_size_on = 1;
 vector<double> dyn_obs_size_vec;
-vector<ros::Time> dyn_start_time_vec;
+vector<rclcpp::Time> dyn_start_time_vec;
 
 int origin_mapptcount = 0;
 
 pcl::PointCloud<pcl::Normal>::Ptr all_normals(new pcl::PointCloud<pcl::Normal>);
 pcl::NormalEstimation<PointType, pcl::Normal> normalEstimation;
 
-ros::Time last_odom_stamp = ros::TIME_MAX;
 
-ros::Time start_time, dyn_start_time;
+rclcpp::Time start_time = epic_ros::zeroTime(), dyn_start_time = epic_ros::zeroTime();
 
 pcl::PointCloud<PointType> cloud_all_map, local_map, local_map_filled, point_in_sensor;
 pcl::VoxelGrid<PointType> _voxel_sampler;
-sensor_msgs::PointCloud2 local_map_pcd, sensor_map_pcd;
+sensor_msgs::msg::PointCloud2 local_map_pcd, sensor_map_pcd;
 
 pcl::search::KdTree<PointType> _kdtreeLocalMap, kdtree_dyn;
 vector<int> pointIdxRadiusSearch;
@@ -152,7 +159,7 @@ vector<float> pointRadiusSquaredDistance;
 double collision_check_time_sum = 0;
 int collision_check_time_count = 0;
 
-sensor_msgs::PointCloud2 dynobj_points_pcd;
+sensor_msgs::msg::PointCloud2 dynobj_points_pcd;
 
 pcl::PointCloud<PointType> generate_sphere_cloud(double size)
 {
@@ -314,7 +321,7 @@ void generate_ptclouds_by_pos(Eigen::Vector3d obs_pos, int obs_type, pcl::PointC
   }
 }
 
-void dynobjGenerate(const ros::TimerEvent &event)
+void dynobjGenerate()
 {
   if (has_global_map == true && dynobj_enable == 1)
   {
@@ -337,7 +344,7 @@ void dynobjGenerate(const ros::TimerEvent &event)
       case 0:
       {
         // constant speed mode
-        fly_time = (ros::Time::now() - dyn_start_time_vec[n]).toSec();
+        fly_time = (epic_ros::now() - dyn_start_time_vec[n]).seconds();
         dynobj_poss[n] = dynobj_poss[n] + fly_time * dynobj_dir[n];
         break;
       }
@@ -345,7 +352,7 @@ void dynobjGenerate(const ros::TimerEvent &event)
       case 1:
       {
         // constant gravity acceleration mode
-        fly_time = (ros::Time::now() - dyn_start_time_vec[n]).toSec();
+        fly_time = (epic_ros::now() - dyn_start_time_vec[n]).seconds();
         dynobj_dir[n] = dynobj_dir[n] + gravity_vec * fly_time;
         dynobj_poss[n] = dynobj_poss[n] + fly_time * dynobj_dir[n];
         break;
@@ -354,7 +361,7 @@ void dynobjGenerate(const ros::TimerEvent &event)
       case 2:
       {
         // random walk mode
-        fly_time = (ros::Time::now() - dyn_start_time_vec[n]).toSec();
+        fly_time = (epic_ros::now() - dyn_start_time_vec[n]).seconds();
         dyntemp_dir_polar(0) = rand() / double(RAND_MAX) * 3.1415926;
         dyntemp_dir_polar(1) = (rand() / double(RAND_MAX) - 0.5) * 3.1415926;
         dynobj_dir[n](0) = dyn_velocity * sin(dyntemp_dir_polar(1));
@@ -381,7 +388,7 @@ void dynobjGenerate(const ros::TimerEvent &event)
         dynobj_dir[n](1) = dyn_velocity * cos(dyntemp_dir_polar(1)) * sin(dyntemp_dir_polar(0));
         dynobj_dir[n](2) = dyn_velocity * cos(dyntemp_dir_polar(1)) * cos(dyntemp_dir_polar(0));
       }
-      dyn_start_time_vec[n] = ros::Time::now();
+      dyn_start_time_vec[n] = epic_ros::now();
       // generate point cloud of dynamic obstacle
       pcl::PointCloud<PointType> dynobj_cloud;
       vector<PointType> temp_dynobj_points;
@@ -401,10 +408,10 @@ void dynobjGenerate(const ros::TimerEvent &event)
     // {
     //   case 0:
     //     // constant speed mode
-    //     // fly_time = (ros::Time::now() - dyn_start_time).toSec();
+    //     // fly_time = (epic_ros::now() - dyn_start_time).seconds();
     //     for (int n = 0; n < dynobject_num; n++)
     //     {
-    //       fly_time = (ros::Time::now() - dyn_start_time_vec[n]).toSec();
+    //       fly_time = (epic_ros::now() - dyn_start_time_vec[n]).seconds();
     //       dynobj_poss[n] = dynobj_poss[n] + fly_time * dynobj_dir[n];
     //       // if dynamic obstacle is out of bounding box, regenerte one
     //       if (dynobj_poss[n](0) < map_min(0) || dynobj_poss[n](0) > map_max(0) || dynobj_poss[n](1) < map_min(1) || dynobj_poss[n](1) > map_max(1) || dynobj_poss[n](2) < map_min(2) || dynobj_poss[n](2) > map_max(2))
@@ -418,17 +425,17 @@ void dynobjGenerate(const ros::TimerEvent &event)
     //         dynobj_dir[n](0) = dyn_velocity * sin(dyntemp_dir_polar(1));
     //         dynobj_dir[n](1) = dyn_velocity * cos(dyntemp_dir_polar(1)) * sin(dyntemp_dir_polar(0));
     //         dynobj_dir[n](2) = dyn_velocity * cos(dyntemp_dir_polar(1)) * cos(dyntemp_dir_polar(0));
-    //         dyn_start_time_vec[n] = ros::Time::now();
+    //         dyn_start_time_vec[n] = epic_ros::now();
     //       }
     //     }
     //     break;
     //   case 1:
     //     // with gravity
-    //     // fly_time = (ros::Time::now() - dyn_start_time_vec[n]).toSec();
-    //     // ROS_INFO("In dyn mode 1");
+    //     // fly_time = (epic_ros::now() - dyn_start_time_vec[n]).seconds();
+    //     // RCLCPP_INFO(epic_ros::logger(), "In dyn mode 1");
     //     for (int n = 0; n < dynobject_num; n++)
     //     {
-    //       fly_time = (ros::Time::now() - dyn_start_time_vec[n]).toSec();
+    //       fly_time = (epic_ros::now() - dyn_start_time_vec[n]).seconds();
     //       Eigen::Vector3d gravity_vec;
     //       gravity_vec<<0,0,-9.81;
     //       // cout << "dyn_obj_pos" << dynobj_poss[n].transpose() << ", gravity value = "<< 0.5 * gravity_vec.transpose() * fly_time * fly_time<<endl;
@@ -446,7 +453,7 @@ void dynobjGenerate(const ros::TimerEvent &event)
     //         dynobj_dir[n](0) = dyn_velocity * sin(dyntemp_dir_polar(1));
     //         dynobj_dir[n](1) = dyn_velocity * cos(dyntemp_dir_polar(1)) * sin(dyntemp_dir_polar(0));
     //         dynobj_dir[n](2) = dyn_velocity * cos(dyntemp_dir_polar(1)) * cos(dyntemp_dir_polar(0));
-    //         dyn_start_time_vec[n] = ros::Time::now();
+    //         dyn_start_time_vec[n] = epic_ros::now();
     //       }
     //     }
     //     break;
@@ -454,7 +461,7 @@ void dynobjGenerate(const ros::TimerEvent &event)
     //     // random walk
     //     for (int n = 0; n < dynobject_num; n++)
     //     {
-    //       fly_time = (ros::Time::now() - dyn_start_time_vec[n]).toSec();
+    //       fly_time = (epic_ros::now() - dyn_start_time_vec[n]).seconds();
     //         Eigen::Vector3d dyntemp_dir_polar;
     //         dyntemp_dir_polar(0) = rand() / double(RAND_MAX) * 3.1415926;
     //         dyntemp_dir_polar(1) = (rand() / double(RAND_MAX) - 0.5) * 3.1415926;
@@ -474,7 +481,7 @@ void dynobjGenerate(const ros::TimerEvent &event)
     //         dynobj_dir[n](0) = dyn_velocity * sin(dyntemp_dir_polar(1));
     //         dynobj_dir[n](1) = dyn_velocity * cos(dyntemp_dir_polar(1)) * sin(dyntemp_dir_polar(0));
     //         dynobj_dir[n](2) = dyn_velocity * cos(dyntemp_dir_polar(1)) * cos(dyntemp_dir_polar(0));
-    //         dyn_start_time_vec[n] = ros::Time::now();
+    //         dyn_start_time_vec[n] = epic_ros::now();
     //       }
     //     }
     //     break;
@@ -541,24 +548,24 @@ void dynobjGenerate(const ros::TimerEvent &event)
     pcl::toROSMsg(dynobj_points_vis, dynobj_points_pcd);
     dynobj_points_pcd.header = odom_.header;
     dynobj_points_pcd.header.frame_id = "world";
-    pub_dyncloud.publish(dynobj_points_pcd);
+    pub_dyncloud->publish(dynobj_points_pcd);
 
     kdtree_dyn.setInputCloud(dynobj_points_vis.makeShared());
     has_dyn_map = true;
 
-    dyn_start_time = ros::Time::now();
+    dyn_start_time = epic_ros::now();
   }
 }
 
 // decentralize simualtion, get other uav odometry and generate point clouds
-void multiOdometryCallbck(const nav_msgs::OdometryConstPtr &msg, int drone_id)
+void multiOdometryCallbck(const nav_msgs::msg::Odometry::ConstSharedPtr &msg, int drone_id)
 {
   Eigen::Vector3d uav_pos;
   uav_pos(0) = msg->pose.pose.position.x;
   uav_pos(1) = msg->pose.pose.position.y;
   uav_pos(2) = msg->pose.pose.position.z;
   other_uav_pos[drone_id] = uav_pos;
-  other_uav_rcv_time[drone_id] = msg->header.stamp.toSec();
+  other_uav_rcv_time[drone_id] = rclcpp::Time(msg->header.stamp).seconds();
 
   otheruav_points[drone_id].clear();
   otheruav_pointsindex[drone_id].clear();
@@ -620,14 +627,14 @@ void multiOdometryCallbck(const nav_msgs::OdometryConstPtr &msg, int drone_id)
   }
 
   // publish uav point cloud
-  sensor_msgs::PointCloud2 otheruav_points_vis_pcd;
+  sensor_msgs::msg::PointCloud2 otheruav_points_vis_pcd;
   pcl::toROSMsg(otheruav_points_vis, otheruav_points_vis_pcd);
   otheruav_points_vis_pcd.header.frame_id = "world";
-  otheruav_points_vis_pcd.header.stamp = ros::Time::now();
-  pub_uavcloud.publish(otheruav_points_vis_pcd);
+  otheruav_points_vis_pcd.header.stamp = epic_ros::now();
+  pub_uavcloud->publish(otheruav_points_vis_pcd);
 }
 
-void rcvOdometryCallbck(const nav_msgs::Odometry &odom)
+void rcvOdometryCallbck(const nav_msgs::msg::Odometry &odom)
 {
   /*if(!has_global_map)
     return;*/
@@ -653,7 +660,7 @@ void rcvOdometryCallbck(const nav_msgs::Odometry &odom)
   Eigen::Quaterniond q;
   q = sensor2world.block<3, 3>(0, 0);
 
-  geometry_msgs::PoseStamped sensor_pose;
+  geometry_msgs::msg::PoseStamped sensor_pose;
   sensor_pose.header = odom_.header;
   sensor_pose.header.frame_id = "/map";
   sensor_pose.pose.position.x = odom_.pose.pose.position.x;
@@ -663,16 +670,16 @@ void rcvOdometryCallbck(const nav_msgs::Odometry &odom)
   sensor_pose.pose.orientation.x = q.x();
   sensor_pose.pose.orientation.y = q.y();
   sensor_pose.pose.orientation.z = q.z();
-  pub_pose.publish(sensor_pose);
+  pub_pose->publish(sensor_pose);
 
-  ros::Time start_time = ros::Time::now();
+  rclcpp::Time start_time = epic_ros::now();
 
   // collision check
   if (has_global_map && collisioncheck_enable)
   {
 
     // collision check running time statistics
-    ros::Time start_time = ros::Time::now();
+    rclcpp::Time start_time = epic_ros::now();
 
     PointType searchPoint;
     searchPoint.x = odom.pose.pose.position.x;
@@ -680,37 +687,37 @@ void rcvOdometryCallbck(const nav_msgs::Odometry &odom)
     searchPoint.z = odom.pose.pose.position.z;
     if (_kdtreeLocalMap.radiusSearch(searchPoint, collision_range, pointIdxRadiusSearch, pointRadiusSquaredDistance) > 0)
     {
-      ROS_ERROR("ENVIRONMENT COLLISION DETECTED!!!");
+      RCLCPP_ERROR(epic_ros::logger(), "ENVIRONMENT COLLISION DETECTED!!!");
     }
     if (dynobj_enable && has_dyn_map)
     {
       if (kdtree_dyn.radiusSearch(searchPoint, collision_range, pointIdxRadiusSearch, pointRadiusSquaredDistance) > 0)
       {
-        ROS_ERROR("DYNAMIC OBJECTS COLLISION DETECTED!!!");
+        RCLCPP_ERROR(epic_ros::logger(), "DYNAMIC OBJECTS COLLISION DETECTED!!!");
       }
     }
 
-    ros::Time end_time = ros::Time::now();
-    double collision_check_time = (end_time - start_time).toSec();
+    rclcpp::Time end_time = epic_ros::now();
+    double collision_check_time = (end_time - start_time).seconds();
     collision_check_time_sum += collision_check_time;
     collision_check_time_count++;
     if (collision_check_time_count % 100 == 0)
     {
-      // ROS_WARN("Collision check time: %f", collision_check_time_sum / collision_check_time_count);
+      // RCLCPP_WARN(epic_ros::logger(), "Collision check time: %f", collision_check_time_sum / collision_check_time_count);
     }
   }
 
-  ros::Time end_time = ros::Time::now();
-  double total_time = (end_time - start_time).toSec();
+  rclcpp::Time end_time = epic_ros::now();
+  double total_time = (end_time - start_time).seconds();
   collision_checktime_file << total_time << endl;
 }
 
-void rcvGlobalPointCloudCallBack(const sensor_msgs::PointCloud2 &pointcloud_map)
+void rcvGlobalPointCloudCallBack(const sensor_msgs::msg::PointCloud2 &pointcloud_map)
 {
   if (has_global_map)
     return;
 
-  ROS_WARN("Global Pointcloud received..");
+  RCLCPP_WARN(epic_ros::logger(), "Global Pointcloud received..");
 
   pcl::PointCloud<PointType> cloud_input;
   pcl::fromROSMsg(pointcloud_map, cloud_input);
@@ -732,7 +739,7 @@ void rcvGlobalPointCloudCallBack(const sensor_msgs::PointCloud2 &pointcloud_map)
   // 计算法线
   normalEstimation.compute(*all_normals);
 
-  ROS_WARN("Normal compute finished.., mapsize = %d", origin_mapptcount);
+  RCLCPP_WARN(epic_ros::logger(), "Normal compute finished.., mapsize = %d", origin_mapptcount);
 
   // trans the map into hash map
   PointType pt_in, center;
@@ -749,7 +756,7 @@ void rcvGlobalPointCloudCallBack(const sensor_msgs::PointCloud2 &pointcloud_map)
   map_max(1) = global_mapmax.y;
   map_max(2) = global_mapmax.z;
 
-  ROS_INFO("map size = (%f %f %f) (%f %f %f)", map_min(0), map_min(1), map_min(2), map_max(0), map_max(1), map_max(2));
+  RCLCPP_INFO(epic_ros::logger(), "map size = (%f %f %f) (%f %f %f)", map_min(0), map_min(1), map_min(2), map_max(0), map_max(1), map_max(2));
   cube_numx = floor((global_mapmax.x - global_mapmin.x) / hash_cubesize) + 20;
   cube_numy = floor((global_mapmax.y - global_mapmin.y) / hash_cubesize) + 20;
   cube_numz = floor((global_mapmax.z - global_mapmin.z) / hash_cubesize) + 200;
@@ -807,7 +814,7 @@ void rcvGlobalPointCloudCallBack(const sensor_msgs::PointCloud2 &pointcloud_map)
         dyn_obs_size_vec.push_back(dynobject_rand_size);
       }
 
-      dyn_start_time = ros::Time::now();
+      dyn_start_time = epic_ros::now();
       dyn_start_time_vec.push_back(dyn_start_time);
     }
   }
@@ -843,10 +850,10 @@ double duration8 = 0.0;
 double duration_interline = 0.0;
 int comp_time_count = 0;
 
-void renderSensedPoints(const ros::TimerEvent &event)
+void renderSensedPoints()
 {
 
-  ros::Time t1 = ros::Time::now();
+  rclcpp::Time t1 = epic_ros::now();
 
   if (!has_global_map || !has_odom)
     return;
@@ -950,7 +957,7 @@ void renderSensedPoints(const ros::TimerEvent &event)
   const double cover_dis = 0.55 * 1.7321 * downsample_res; // 0.707
   // compute effective range
   const double effect_range = cover_dis / sin(0.5 * polar_resolution * M_PI / 180.0);
-  // ROS_INFO("POLAR R = %f, EFFECT RANGE = %f",polar_pt.r,effect_range);
+  // RCLCPP_INFO(epic_ros::logger(), "POLAR R = %f, EFFECT RANGE = %f",polar_pt.r,effect_range);
 
   double max_fov_angle;
   if (yaw_fov_margined_ > vertical_fov_margined_)
@@ -968,8 +975,8 @@ void renderSensedPoints(const ros::TimerEvent &event)
   vector<int> culling_kdindex;
 
   sense_count++;
-  ros::Time t2 = ros::Time::now();
-  duration1 = ((t2 - t1).toSec()) + duration1;
+  rclcpp::Time t2 = epic_ros::now();
+  duration1 = ((t2 - t1).seconds()) + duration1;
 
   // pattern
   Eigen::MatrixXf pattern_matrix = Eigen::MatrixXf::Zero(polar_width, polar_height);
@@ -985,7 +992,7 @@ void renderSensedPoints(const ros::TimerEvent &event)
     double point_duration = 0.000004167 * 6;
 
     float t_duration = 1.0 / sensing_rate;
-    double t_start = (t2 - start_time).toSec();
+    double t_start = (t2 - start_time).seconds();
 
     double scale_x = 0.48 * polar_width / 2.0;
     double scale_y = 0.43 * polar_height / 2.0;
@@ -1098,7 +1105,7 @@ void renderSensedPoints(const ros::TimerEvent &event)
     double point_duration = 1.0 / 200000.0;
 
     float t_duration = 1.0 / sensing_rate;
-    double t_start = (t2 - start_time).toSec();
+    double t_start = (t2 - start_time).seconds();
 
     double scale_x = 0.48 * polar_width / 2.0;
     double scale_y = 0.43 * polar_height / 2.0;
@@ -1109,7 +1116,7 @@ void renderSensedPoints(const ros::TimerEvent &event)
       int x = (int(-round(-62050.63 * t_i + 3.11 * cos(314159.2 * t_i) * sin(628.318 * 2 * t_i))) % 360) / polar_resolution;
       int y = round(25.5 * cos(20 * PI * t_i) + 4 * cos(2 * PI / 0.006 * t_i) * cos(10000 * PI * t_i) + 22.5) / polar_resolution + round(0.5 * polar_height);
 
-      // ROS_INFO("X = %d, Y = %d",x,y);
+      // RCLCPP_INFO(epic_ros::logger(), "X = %d, Y = %d",x,y);
       if (x > (polar_width - 1))
       {
         x = (polar_width - 1);
@@ -1132,13 +1139,13 @@ void renderSensedPoints(const ros::TimerEvent &event)
     }
   }
 
-  ros::Time t3 = ros::Time::now();
-  duration2 = ((t3 - t2).toSec()) + duration2;
+  rclcpp::Time t3 = epic_ros::now();
+  duration2 = ((t3 - t2).seconds()) + duration2;
 
   // hashmap with fov checker
   vector<BoxPointType> fov_boxes;
   // rotmyaw << 0,1,0;
-  // ROS_INFO("POS = %f,%f,%f, rotmyaw = %f,%f,%f", pos(0), pos(1),pos(2), rotmyaw(0),rotmyaw(1),rotmyaw(2));
+  // RCLCPP_INFO(epic_ros::logger(), "POS = %f,%f,%f, rotmyaw = %f,%f,%f", pos(0), pos(1),pos(2), rotmyaw(0),rotmyaw(1),rotmyaw(2));
   vector<PointType> fov_points;
   vector<int> fov_pointsindex;
 
@@ -1166,7 +1173,7 @@ void renderSensedPoints(const ros::TimerEvent &event)
         }
       }
     }
-    // ROS_INFO("POINT SIZE = %d, box size = %d", fov_points.size(), fov_boxes.size());
+    // RCLCPP_INFO(epic_ros::logger(), "POINT SIZE = %d, box size = %d", fov_points.size(), fov_boxes.size());
   }
   else
   {
@@ -1212,10 +1219,10 @@ void renderSensedPoints(const ros::TimerEvent &event)
     }
   }
 
-  ros::Time t4 = ros::Time::now();
-  duration3 = ((t4 - t3).toSec()) + duration3;
+  rclcpp::Time t4 = epic_ros::now();
+  duration3 = ((t4 - t3).seconds()) + duration3;
 
-  double lookup_time = (t4 - t1).toSec();
+  double lookup_time = (t4 - t1).seconds();
   myfile << lookup_time << " ";
 
   const size_t size_ = fov_points.size();
@@ -1259,13 +1266,13 @@ shared(pattern_matrix, polar_matrix, cloud_all_map, pointIdxRadiusSearch,       
       dir_vec = rot.transpose() * dir;
 
       euc2polar(dir_vec, dir_vec.norm(), &polar_pt);
-      // ROS_INFO("dir_vec = %f,%f,%f, polar = %d,%d",dir(0),dir(1),dir(2), polar_pt.theta,polar_pt.fi);
+      // RCLCPP_INFO(epic_ros::logger(), "dir_vec = %f,%f,%f, polar = %d,%d",dir(0),dir(1),dir(2), polar_pt.theta,polar_pt.fi);
       int cen_theta_index = polar_pt.theta + round(0.5 * polar_width);
       int cen_fi_index = polar_pt.fi + round(0.5 * polar_height);
 
       int half_cover_angle = ceil(
           (asin(cover_dis / dir_vec.norm()) / (M_PI * polar_resolution / 180.0)));
-      // ROS_INFO("half cover angle = %d",half_cover_angle);
+      // RCLCPP_INFO(epic_ros::logger(), "half cover angle = %d",half_cover_angle);
       // int half_cover_angle = 1;
 
       if (polar_pt.r > effect_range)
@@ -1339,11 +1346,11 @@ shared(pattern_matrix, polar_matrix, cloud_all_map, pointIdxRadiusSearch,       
 #ifndef DEBUG
   }
 #endif
-  ros::Time t5 = ros::Time::now();
-  duration4 = (t5 - t4).toSec() + duration4;
+  rclcpp::Time t5 = epic_ros::now();
+  duration4 = (t5 - t4).seconds() + duration4;
 
-  // ROS_INFO("After first filter");
-  ros::Time t6 = ros::Time::now();
+  // RCLCPP_INFO(epic_ros::logger(), "After first filter");
+  rclcpp::Time t6 = epic_ros::now();
 
   if (plane_interline == 1)
   {
@@ -1377,10 +1384,10 @@ shared(polarindex_matrix, culling_kdindex)
 #pragma omp critical
       culling_kdindex.insert(culling_kdindex.end(), vec_private.begin(), vec_private.end());
     }
-    // ROS_INFO("CULLING COUNT = %d",culling_kdindex.size());
+    // RCLCPP_INFO(epic_ros::logger(), "CULLING COUNT = %d",culling_kdindex.size());
 
-    t6 = ros::Time::now();
-    duration5 = (t6 - t5).toSec() + duration5;
+    t6 = epic_ros::now();
+    duration5 = (t6 - t5).seconds() + duration5;
     duration_interline = 0;
 
     // omp_set_num_threads(32);
@@ -1404,7 +1411,7 @@ shared(culling_kdindex,                                                         
       // for(iter = culling_kdindex.begin();iter!=culling_kdindex.end();++iter)
       for (int i = 0; i < culling_size; i++)
       {
-        ros::Time t_in1 = ros::Time::now();
+        rclcpp::Time t_in1 = epic_ros::now();
 
         // multi uav add
         int droneid_temp, point_temp_index;
@@ -1452,15 +1459,15 @@ shared(culling_kdindex,                                                         
         dir_vec = rot.transpose() * dir;
         double pt_dis = dir_vec.norm();
         euc2polar(dir_vec, pt_dis, &polar_pt);
-        // ROS_INFO("dir_vec = %f,%f,%f, polar = %d,%d",dir(0),dir(1),dir(2), polar_pt.theta,polar_pt.fi);
+        // RCLCPP_INFO(epic_ros::logger(), "dir_vec = %f,%f,%f, polar = %d,%d",dir(0),dir(1),dir(2), polar_pt.theta,polar_pt.fi);
         int cen_theta_index = polar_pt.theta + round(0.5 * polar_width);
         int cen_fi_index = polar_pt.fi + round(0.5 * polar_height);
 
         int half_cover_angle = ceil(
             (asin(cover_dis / pt_dis) / (M_PI * polar_resolution / 180.0)));
 
-        ros::Time t_in2 = ros::Time::now();
-        // ROS_INFO("Init using %f s",(t_in2-t_in1).toSec());
+        rclcpp::Time t_in2 = epic_ros::now();
+        // RCLCPP_INFO(epic_ros::logger(), "Init using %f s",(t_in2-t_in1).seconds());
 
         //! check if it is dyn points
         if (likely(point_index < origin_mapptcount))
@@ -1492,8 +1499,8 @@ shared(culling_kdindex,                                                         
             for (int fi_index_o = fi_start;
                  fi_index_o <= fi_end; fi_index_o = fi_index_o + 1)
             {
-              // ros::Time t8 = ros::Time::now();
-              // ros::Time t_in3 = ros::Time::now();
+              // rclcpp::Time t8 = epic_ros::now();
+              // rclcpp::Time t_in3 = epic_ros::now();
 
               polar3D cur_polarpt;
               Eigen::Vector3d ray, inter_point, inter_point_world;
@@ -1518,7 +1525,7 @@ shared(culling_kdindex,                                                         
 
                 if ((inter_point_world - pt3).norm() > 1 * 0.8660254 * downsample_res) // sqrt 3   0.5*1.7321  2*0.8660254*downsample_res
                 {
-                  // ROS_INFO("OUT OF LIMIT");
+                  // RCLCPP_INFO(epic_ros::logger(), "OUT OF LIMIT");
                 }
                 else
                 {
@@ -1542,15 +1549,15 @@ shared(culling_kdindex,                                                         
                   }
                 }
               }
-              //  ros::Time t_in4 = ros::Time::now();
-              //   duration_interline =duration_interline + (t_in4-t_in3).toSec();//
+              //  rclcpp::Time t_in4 = epic_ros::now();
+              //   duration_interline =duration_interline + (t_in4-t_in3).seconds();//
             }
           }
         }
         else
         {
 
-          ros::Time t_in5 = ros::Time::now();
+          rclcpp::Time t_in5 = epic_ros::now();
 
           int theta_start = cen_theta_index - half_cover_angle;
           int theta_end = cen_theta_index + half_cover_angle;
@@ -1563,7 +1570,7 @@ shared(culling_kdindex,                                                         
             for (int fi_index_o = fi_start;
                  fi_index_o <= fi_end; fi_index_o++)
             {
-              // ros::Time t8 = ros::Time::now();
+              // rclcpp::Time t8 = epic_ros::now();
               if (unlikely((theta_index_o > (polar_width - 1)) || (theta_index_o < 0) || (fi_index_o > (polar_height - 1)) || (fi_index_o < 0)))
               {
                 continue;
@@ -1577,9 +1584,9 @@ shared(culling_kdindex,                                                         
               }
             }
           }
-          //  ros::Time t_in6 = ros::Time::now();
-          //   duration_direct =duration_direct + (t_in6-t_in5).toSec();
-          //  ROS_INFO("End one");
+          //  rclcpp::Time t_in6 = epic_ros::now();
+          //   duration_direct =duration_direct + (t_in6-t_in5).seconds();
+          //  RCLCPP_INFO(epic_ros::logger(), "End one");
         }
       }
 #ifndef DEBUG
@@ -1587,11 +1594,11 @@ shared(culling_kdindex,                                                         
 #endif
   }
 
-  // ROS_INFO("After interline");
+  // RCLCPP_INFO(epic_ros::logger(), "After interline");
 
-  ros::Time t7 = ros::Time::now();
-  duration6 = (t7 - t6).toSec() + duration6;
-  // ROS_INFO("Duration interline = %f, duration direct = %f",duration_interline,duration_direct);
+  rclcpp::Time t7 = epic_ros::now();
+  duration6 = (t7 - t6).seconds() + duration6;
+  // RCLCPP_INFO(epic_ros::logger(), "Duration interline = %f, duration direct = %f",duration_interline,duration_direct);
 
   for (int i = 0; i < polar_width; i++)
   {
@@ -1763,15 +1770,15 @@ shared(use_avia_pattern, use_vlp32_pattern, use_minicf_pattern, is_360lidar,    
   }
 #endif
 
-  ros::Time t8 = ros::Time::now();
-  duration7 = (t8 - t7).toSec() + duration7;
+  rclcpp::Time t8 = epic_ros::now();
+  duration7 = (t8 - t7).seconds() + duration7;
 
   if (free_flag == 1)
   {
-    // ROS_WARN("Give free far !!!!!!!!!!!!!!!!!!!!!!!");
+    // RCLCPP_WARN(epic_ros::logger(), "Give free far !!!!!!!!!!!!!!!!!!!!!!!");
   }
 
-  // ROS_INFO("GET OUT OF LOOP, pointcount = %d, origin pointcount = %d, change point = %d",local_map_filled.points.size(),original_pointcount,changepointcount);
+  // RCLCPP_INFO(epic_ros::logger(), "GET OUT OF LOOP, pointcount = %d, origin pointcount = %d, change point = %d",local_map_filled.points.size(),original_pointcount,changepointcount);
 
   local_map.width = local_map.points.size();
   local_map.height = 1;
@@ -1784,13 +1791,13 @@ shared(use_avia_pattern, use_vlp32_pattern, use_minicf_pattern, is_360lidar,    
   pcl::toROSMsg(local_map_filled, local_map_pcd);
   local_map_pcd.header = odom_.header;
   local_map_pcd.header.frame_id = "world";
-  pub_cloud.publish(local_map_pcd);
+  pub_cloud->publish(local_map_pcd);
 
   // transform
-  std::string sensor_frame_id_ = "/sensor";
-  static tf2_ros::TransformBroadcaster br;
-  geometry_msgs::TransformStamped transform;
-  ros::Time time_stamp_ = odom_.header.stamp;
+  std::string sensor_frame_id_ = "sensor";
+  static tf2_ros::TransformBroadcaster br(node_);
+  geometry_msgs::msg::TransformStamped transform;
+  rclcpp::Time time_stamp_ = odom_.header.stamp;
   transform.header.stamp = time_stamp_;
   transform.header.frame_id = "world";
   transform.child_frame_id = sensor_frame_id_;
@@ -1822,7 +1829,7 @@ shared(use_avia_pattern, use_vlp32_pattern, use_minicf_pattern, is_360lidar,    
   pcl::toROSMsg(point_in_sensor, sensor_map_pcd);
   sensor_map_pcd.header.frame_id = sensor_frame_id_;
   sensor_map_pcd.header.stamp = time_stamp_;
-  pub_intercloud.publish(sensor_map_pcd);
+  pub_intercloud->publish(sensor_map_pcd);
 
   // depth image generation and output
   cv::Mat img(polar_height, polar_width, CV_32FC1);
@@ -1846,27 +1853,27 @@ shared(use_avia_pattern, use_vlp32_pattern, use_minicf_pattern, is_360lidar,    
 
   cv_bridge::CvImage out_msg;
   out_msg.header.stamp = time_stamp_;
-  out_msg.header.frame_id = "/sensor";
+  out_msg.header.frame_id = "sensor";
   out_msg.encoding = sensor_msgs::image_encodings::TYPE_32FC1;
   out_msg.image = img.clone();
-  depth_img_pub_.publish(out_msg.toImageMsg());
+  depth_img_pub_->publish(*out_msg.toImageMsg());
 
-  ros::Time t_total = ros::Time::now();
-  duration8 = (t_total - t8).toSec() + duration8;
-  // ROS_INFO("Average statics: %f, %f ,%f ,%f, %f, %f ,%f ,%f,  total_time = %f",duration1/sense_count,duration2/sense_count,duration3/sense_count,duration4/sense_count,duration5/sense_count,duration6/sense_count,duration7/sense_count,duration8/sense_count,(t_total-t1).toSec());
+  rclcpp::Time t_total = epic_ros::now();
+  duration8 = (t_total - t8).seconds() + duration8;
+  // RCLCPP_INFO(epic_ros::logger(), "Average statics: %f, %f ,%f ,%f, %f, %f ,%f ,%f,  total_time = %f",duration1/sense_count,duration2/sense_count,duration3/sense_count,duration4/sense_count,duration5/sense_count,duration6/sense_count,duration7/sense_count,duration8/sense_count,(t_total-t1).seconds());
 
-  double interpolation_time = (t_total - t4).toSec();
+  double interpolation_time = (t_total - t4).seconds();
   myfile << interpolation_time << endl;
 
-  double comp_time_temp = (t_total - t1).toSec();
+  double comp_time_temp = (t_total - t1).seconds();
   comp_time_vec.push_back(comp_time_temp);
   if (comp_time_count > 20)
   {
     comp_time_vec.pop_front();
-    geometry_msgs::PoseStamped totaltime_pub;
+    geometry_msgs::msg::PoseStamped totaltime_pub;
     totaltime_pub.pose.position.x = accumulate(comp_time_vec.begin(), comp_time_vec.end(), 0.0) / comp_time_vec.size();
-    comp_time_pub.publish(totaltime_pub);
-    // ROS_INFO_THROTTLE(0.5, "Temp compute time = %lf, average compute time = %lf", comp_time_temp, totaltime_pub.pose.position.x);
+    comp_time_pub->publish(totaltime_pub);
+    // RCLCPP_INFO_THROTTLE(epic_ros::logger(), epic_ros::clock(), 500, "Temp compute time = %lf, average compute time = %lf", comp_time_temp, totaltime_pub.pose.position.x);
   }
   else
   {
@@ -1874,12 +1881,12 @@ shared(use_avia_pattern, use_vlp32_pattern, use_minicf_pattern, is_360lidar,    
   }
 }
 
-void pubSensorPose(const ros::TimerEvent &e)
+void pubSensorPose()
 {
   // Eigen::Quaterniond q;
   // q = sensor2world.block<3, 3>(0, 0);
 
-  // geometry_msgs::PoseStamped sensor_pose;
+  // geometry_msgs::msg::PoseStamped sensor_pose;
   // sensor_pose.header = odom_.header;
   // sensor_pose.header.frame_id = "/map";
   // sensor_pose.pose.position.x = odom_.pose.pose.position.x;
@@ -1889,56 +1896,56 @@ void pubSensorPose(const ros::TimerEvent &e)
   // sensor_pose.pose.orientation.x = q.x();
   // sensor_pose.pose.orientation.y = q.y();
   // sensor_pose.pose.orientation.z = q.z();
-  // pub_pose.publish(sensor_pose);
+  // pub_pose->publish(sensor_pose);
 }
 
 int main(int argc, char **argv)
 {
-  ros::init(argc, argv, "pcl_render");
-  ros::NodeHandle nh("~");
+  auto nh = epic_ros::init(argc, argv, "pcl_render");
+  node_ = nh;
 
-  nh.param("quadrotor_name", quad_name, std::string("quadrotor"));
-  nh.getParam("is_360lidar", is_360lidar);
-  nh.getParam("sensing_horizon", sensing_horizon);
-  nh.getParam("sensing_rate", sensing_rate);
-  nh.getParam("estimation_rate", estimation_rate);
-  nh.getParam("polar_resolution", polar_resolution);
-  nh.getParam("yaw_fov", yaw_fov);
-  nh.getParam("vertical_fov", vertical_fov);
-  nh.getParam("min_raylength", min_raylength);
-  nh.getParam("downsample_res", downsample_res);
-  nh.getParam("livox_linestep", livox_linestep);
-  nh.getParam("use_avia_pattern", use_avia_pattern);
-  nh.getParam("curvature_limit", curvature_limit);
-  nh.getParam("hash_cubesize", hash_cubesize);
-  nh.getParam("use_vlp32_pattern", use_vlp32_pattern);
-  nh.getParam("use_os128_pattern", use_os128_pattern);
-  nh.getParam("use_os64_pattern", use_os64_pattern);
-  nh.getParam("use_minicf_pattern", use_minicf_pattern);
+  epic_ros::param(nh, "quadrotor_name", quad_name, std::string("quadrotor"));
+  epic_ros::getParam(nh, "is_360lidar", is_360lidar);
+  epic_ros::getParam(nh, "sensing_horizon", sensing_horizon);
+  epic_ros::getParam(nh, "sensing_rate", sensing_rate);
+  epic_ros::getParam(nh, "estimation_rate", estimation_rate);
+  epic_ros::getParam(nh, "polar_resolution", polar_resolution);
+  epic_ros::getParam(nh, "yaw_fov", yaw_fov);
+  epic_ros::getParam(nh, "vertical_fov", vertical_fov);
+  epic_ros::getParam(nh, "min_raylength", min_raylength);
+  epic_ros::getParam(nh, "downsample_res", downsample_res);
+  epic_ros::getParam(nh, "livox_linestep", livox_linestep);
+  epic_ros::getParam(nh, "use_avia_pattern", use_avia_pattern);
+  epic_ros::getParam(nh, "curvature_limit", curvature_limit);
+  epic_ros::getParam(nh, "hash_cubesize", hash_cubesize);
+  epic_ros::getParam(nh, "use_vlp32_pattern", use_vlp32_pattern);
+  epic_ros::getParam(nh, "use_os128_pattern", use_os128_pattern);
+  epic_ros::getParam(nh, "use_os64_pattern", use_os64_pattern);
+  epic_ros::getParam(nh, "use_minicf_pattern", use_minicf_pattern);
 
   // dyn parameters
-  nh.getParam("dynobj_enable", dynobj_enable);
-  nh.getParam("dynobject_size", dynobject_size);
-  nh.getParam("dynobject_num", dynobject_num);
-  nh.getParam("dyn_mode", dyn_mode);
-  nh.getParam("dyn_velocity", dyn_velocity);
+  epic_ros::getParam(nh, "dynobj_enable", dynobj_enable);
+  epic_ros::getParam(nh, "dynobject_size", dynobject_size);
+  epic_ros::getParam(nh, "dynobject_num", dynobject_num);
+  epic_ros::getParam(nh, "dyn_mode", dyn_mode);
+  epic_ros::getParam(nh, "dyn_velocity", dyn_velocity);
 
-  nh.getParam("use_uav_extra_model", use_uav_extra_model);
+  epic_ros::getParam(nh, "use_uav_extra_model", use_uav_extra_model);
 
-  nh.getParam("collisioncheck_enable", collisioncheck_enable);
-  nh.getParam("collision_range", collision_range);
+  epic_ros::getParam(nh, "collisioncheck_enable", collisioncheck_enable);
+  epic_ros::getParam(nh, "collision_range", collision_range);
 
-  nh.getParam("output_pcd", output_pcd);
+  epic_ros::getParam(nh, "output_pcd", output_pcd);
 
   // subscribe other uav pos
-  nh.param("uav_num", drone_num, 1);
-  nh.param("drone_id", drone_id, 0);
-  nh.param("lidar_pitch", lidar_pitch, 0.0);
+  epic_ros::param(nh, "uav_num", drone_num, 1);
+  epic_ros::param(nh, "drone_id", drone_id, 0);
+  epic_ros::param(nh, "lidar_pitch", lidar_pitch, 0.0);
   other_uav_pos.resize(drone_num);
   other_uav_rcv_time.resize(drone_num);
   otheruav_points.resize(drone_num);
   otheruav_pointsindex.resize(drone_num);
-  ros::Subscriber *subs = new ros::Subscriber[drone_num];
+  std::vector<rclcpp::SubscriptionBase::SharedPtr> subs(drone_num);
   for (int i = 0; i < drone_num; i++)
   {
     if (i == drone_id)
@@ -1949,7 +1956,8 @@ int main(int argc, char **argv)
     topic += to_string(i);
     topic += "/lidar_slam/odom";
     cout << topic << endl;
-    subs[i] = nh.subscribe<nav_msgs::Odometry>(topic, 1000, boost::bind(&multiOdometryCallbck, _1, i));
+    subs[i] = nh->create_subscription<nav_msgs::msg::Odometry>(
+        topic, 1000, [i](const nav_msgs::msg::Odometry::ConstSharedPtr msg) { multiOdometryCallbck(msg, i); });
   }
 
   pcl::VoxelGrid<PointType> sor;
@@ -1957,7 +1965,7 @@ int main(int argc, char **argv)
   if (use_uav_extra_model)
   {
     string uav_model_path;
-    uav_model_path = ros::package::getPath("odom_visualization"); //= "/home/mars/catkin_ws2/src/Exploration_sim/octomap_mapping/octomap_server"
+    uav_model_path = ament_index_cpp::get_package_share_directory("odom_visualization"); //= "/home/mars/catkin_ws2/src/Exploration_sim/octomap_mapping/octomap_server"
     uav_model_path.append("/meshes/yunque001.pcd");
     std::cout << "\nFound pkg_path = " << uav_model_path << std::endl;
     // myfile.open(pkg_path.c_str(), std::ios_base::out);//, std::ios_base::out
@@ -1986,45 +1994,47 @@ int main(int argc, char **argv)
     drone_drawpoints_num[1] = (uav_size[1] / downsample_res);
     drone_drawpoints_num[2] = (uav_size[2] / downsample_res);
     uav_points_num = drone_drawpoints_num[0] * drone_drawpoints_num[1] * drone_drawpoints_num[2];
-    ROS_INFO("drone_drawpoints_num = %d,%d,%d, Uav points num = %d", drone_drawpoints_num[0], drone_drawpoints_num[1], drone_drawpoints_num[2], uav_points_num);
+    RCLCPP_INFO(epic_ros::logger(), "drone_drawpoints_num = %d,%d,%d, Uav points num = %d", drone_drawpoints_num[0], drone_drawpoints_num[1], drone_drawpoints_num[2], uav_points_num);
   }
 
   // UAV_odom_sub = nh.subscribe("/other_quad/lidar_slam/odom", 1000, UAVOdomCallback);
 
   // subscribe point cloud
-  global_map_sub = nh.subscribe("global_map", 1, rcvGlobalPointCloudCallBack);
-  odom_sub = nh.subscribe("odometry", 50, rcvOdometryCallbck);
+  global_map_sub = nh->create_subscription<sensor_msgs::msg::PointCloud2>("~/global_map", epic_ros::latched(), rcvGlobalPointCloudCallBack);
+  odom_sub = epic_ros::subscribeAll<nav_msgs::msg::Odometry>(
+      nh, "~/odometry", 50,
+      [](const nav_msgs::msg::Odometry::ConstSharedPtr &msg) { rcvOdometryCallbck(*msg); });
 
   // publisher depth image and color image
-  pub_dyncloud = nh.advertise<sensor_msgs::PointCloud2>("dyn_cloud", 10);
-  pub_intercloud = nh.advertise<sensor_msgs::PointCloud2>("sensor_cloud", 10);
-  pub_cloud = nh.advertise<sensor_msgs::PointCloud2>("cloud", 10);
-  pub_pose = nh.advertise<geometry_msgs::PoseStamped>("sensor_pose", 10);
-  pub_uavcloud = nh.advertise<sensor_msgs::PointCloud2>("uav_cloud", 10); // 扫描机身的点云
-  depth_img_pub_ = nh.advertise<sensor_msgs::Image>("depth_img", 10);
-  comp_time_pub = nh.advertise<geometry_msgs::PoseStamped>("simulator_compute_time", 10);
+  pub_dyncloud = nh->create_publisher<sensor_msgs::msg::PointCloud2>("~/dyn_cloud", 10);
+  pub_intercloud = nh->create_publisher<sensor_msgs::msg::PointCloud2>("~/sensor_cloud", 10);
+  pub_cloud = nh->create_publisher<sensor_msgs::msg::PointCloud2>("~/cloud", 10);
+  pub_pose = nh->create_publisher<geometry_msgs::msg::PoseStamped>("~/sensor_pose", 10);
+  pub_uavcloud = nh->create_publisher<sensor_msgs::msg::PointCloud2>("~/uav_cloud", 10); // 扫描机身的点云
+  depth_img_pub_ = nh->create_publisher<sensor_msgs::msg::Image>("~/depth_img", 10);
+  comp_time_pub = nh->create_publisher<geometry_msgs::msg::PoseStamped>("~/simulator_compute_time", 10);
   double sensing_duration = 1.0 / sensing_rate;
   double estimate_duration = 1.0 / estimation_rate;
 
-  start_time = ros::Time::now();
+  start_time = epic_ros::now();
 
-  local_sensing_timer = nh.createTimer(ros::Duration(sensing_duration), renderSensedPoints);
-  pose_timer = nh.createTimer(ros::Duration(estimate_duration), pubSensorPose);
-  dynobj_timer = nh.createTimer(ros::Duration(sensing_duration), dynobjGenerate);
+  local_sensing_timer = epic_ros::createTimer(nh, sensing_duration, renderSensedPoints);
+  pose_timer = epic_ros::createTimer(nh, estimate_duration, pubSensorPose);
+  dynobj_timer = epic_ros::createTimer(nh, sensing_duration, dynobjGenerate);
 
-  // pkg_path = ros::package::getPath("octomap_server");
+  // pkg_path = ament_index_cpp::get_package_share_directory("octomap_server");
   // pkg_path.append("/data/" + quad_name + "_explore_persentage.txt");
   // std::cout << "\nFound pkg_path = " << pkg_path << std::endl;
   // myfile.open(pkg_path.c_str(), std::ios_base::out); //, std::ios_base::out
 
   // open file to record time consumuption
-  pkg_path = ros::package::getPath("local_sensing_node");
+  pkg_path = ament_index_cpp::get_package_share_directory("local_sensing_node");
   pkg_path.append("/data/" + quad_name + "_time_consumption.txt");
   std::cout << "\nFound pkg_path = " << pkg_path << std::endl;
   myfile.open(pkg_path.c_str(), std::ios_base::out);
 
   // open file to record collision check time consumption
-  pkg_path = ros::package::getPath("local_sensing_node");
+  pkg_path = ament_index_cpp::get_package_share_directory("local_sensing_node");
   pkg_path.append("/data/" + quad_name + "_collision_check_time_consumption.txt");
   std::cout << "\nFound pkg_path = " << pkg_path << std::endl;
   collision_checktime_file.open(pkg_path.c_str(), std::ios_base::out);
@@ -2039,25 +2049,5 @@ int main(int argc, char **argv)
 
   sensor2body << 0.0, 0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0;
 
-  ros::Rate rate(100);
-  bool status = ros::ok();
-  while (status)
-  {
-    ros::spinOnce();
-    status = ros::ok();
-    rate.sleep();
-  }
-
-  // if (output_pcd == 1)
-  // {
-  //   // write pcd
-  //   pkg_path = ros::package::getPath("octomap_server");
-  //       std::string pcd_name(quad_name + "cloud_explored");
-  //   if (pcl::io::savePCDFileASCII(pkg_path + "/data/" + pcd_name + ".pcd", local_map) >= 0)
-  //   {
-  //     std::cerr << "Saved  " << pcd_name << ".pcd" << std::endl;
-  //   }
-  // }
-
-  return 0;
+  epic_ros::spinAndExit(nh);
 }

@@ -14,8 +14,8 @@
 #include <pcl/kdtree/kdtree_flann.h>
 #include <pcl_conversions/pcl_conversions.h>
 #include <pointcloud_topo/graph.h>
-#include <ros/ros.h>
-#include <sensor_msgs/PointCloud2.h>
+#include <epic_ros/epic_ros.hpp>
+#include <sensor_msgs/msg/point_cloud2.hpp>
 using namespace fast_planner;
 
 enum CELL_STATE { DENSE, SPARSE, UNKNOWN, FRONTIER_DIS, FRONTIER_DIR };
@@ -206,7 +206,7 @@ private:
       lidar_map_interface_; // TODO: 改成
                             // sim_lio,去掉不必要的接口,ikd-treeh和odom存储在里面
   TopoGraph::Ptr graph_;
-  ros::NodeHandle nh_;
+  rclcpp::Node::SharedPtr nh_;
   vector<Eigen::Vector3f> origin_viewpoints_;
   // frontier update functions:
   void update_lidar_pos();
@@ -260,7 +260,7 @@ public:
   typedef std::shared_ptr<FrontierManager> Ptr;
   Eigen::Isometry3f transform_world2lidar;
 
-  void init(ros::NodeHandle &nh, LIOInterface::Ptr &lio_interface,
+  void init(const rclcpp::Node::SharedPtr &nh, LIOInterface::Ptr &lio_interface,
             TopoGraph::Ptr graph);
   // unordered_map<int, ClusterInfo::Ptr> new_clusters_;
   std::list<ClusterInfo::Ptr> cluster_list_;

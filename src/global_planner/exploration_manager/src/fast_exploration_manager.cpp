@@ -20,7 +20,7 @@
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
-#include <visualization_msgs/Marker.h>
+#include <visualization_msgs/msg/marker.hpp>
 using namespace std;
 using namespace Eigen;
 
@@ -32,7 +32,7 @@ FastExplorationManager::FastExplorationManager() {}
 FastExplorationManager::~FastExplorationManager() {}
 
 void FastExplorationManager::initialize(
-    ros::NodeHandle &nh, FrontierManager::Ptr frt_manager,
+    const rclcpp::Node::SharedPtr &nh, FrontierManager::Ptr frt_manager,
     FastPlannerManager::Ptr planner_manager) {
 
   frontier_manager_ptr_ = frt_manager;
@@ -46,13 +46,13 @@ void FastExplorationManager::initialize(
                 planner_manager_->gcopter_config_->gravAcc;
   ep_->v_max_ = planner_manager_->gcopter_config_->maxVelMag;
   ep_->yaw_v_max_ = planner_manager_->gcopter_config_->yaw_max_vel;
-  nh.param("exploration/tsp_dir", ep_->tsp_dir_, string("null"));
-  nh.getParam("viewpoint_param/global_viewpoint_num",
+  epic_ros::param(nh, "exploration.tsp_dir", ep_->tsp_dir_, string("null"));
+  epic_ros::getParam(nh, "viewpoint_param.global_viewpoint_num",
               ep_->global_viewpoint_num_);
-  nh.getParam("view_graph", ep_->view_graph_);
-  nh.getParam("viewpoint_param/local_viewpoint_num", ep_->local_viewpoint_num_);
-  nh.getParam("global_planning/w_vdir", ep_->w_vdir_);
-  nh.getParam("global_planning/w_yawdir", ep_->w_yawdir_);
+  epic_ros::getParam(nh, "view_graph", ep_->view_graph_);
+  epic_ros::getParam(nh, "viewpoint_param.local_viewpoint_num", ep_->local_viewpoint_num_);
+  epic_ros::getParam(nh, "global_planning.w_vdir", ep_->w_vdir_);
+  epic_ros::getParam(nh, "global_planning.w_yawdir", ep_->w_yawdir_);
   Eigen::Vector3d origin, size;
   ofstream par_file(ep_->tsp_dir_ + "/single.par");
   par_file << "PROBLEM_FILE = " << ep_->tsp_dir_ << "/single.tsp\n";
@@ -60,18 +60,17 @@ void FastExplorationManager::initialize(
   par_file << "MOVE_TYPE = 2\n";
   par_file << "OUTPUT_TOUR_FILE =" << ep_->tsp_dir_ << "/single.txt\n";
   par_file << "RUNS = 10\n";
-  ros::Duration(1.0).sleep();
+  epic_ros::sleep(1.0);
 }
 
 void FastExplorationManager::goalCallback(
-    const geometry_msgs::PoseStampedConstPtr &msg) {
+    const geometry_msgs::msg::PoseStamped::ConstSharedPtr &msg) {
   // 提取四元数
   double roll, pitch;
-  tf::Quaternion quat;
-  tf::quaternionMsgToTF(msg->pose.orientation, quat);
+  tf2::Quaternion quat(msg->pose.orientation.x, msg->pose.orientation.y, msg->pose.orientation.z, msg->pose.orientation.w);
 
   // 将四元数转换为Euler角
-  tf::Matrix3x3(quat).getRPY(roll, pitch, goal_yaw);
+  tf2::Matrix3x3(quat).getRPY(roll, pitch, goal_yaw);
 }
 
 double FastExplorationManager::getPathCost(TopoNode::Ptr &n1,
@@ -157,7 +156,7 @@ int FastExplorationManager::planGlobalPath(const Eigen::Vector3d &pos,
     return ep_->w_vdir_ *
            (fabs(diff) / planner_manager_->gcopter_config_->yaw_max_vel);
   };
-  ros::Time start = ros::Time::now();
+  rclcpp::Time start = epic_ros::now();
   vector<TopoNode::Ptr> viewpoints;
   frontier_manager_ptr_->generateTSPViewpoints(
       planner_manager_->topo_graph_->odom_node_->center_, viewpoints);
@@ -167,11 +166,11 @@ int FastExplorationManager::planGlobalPath(const Eigen::Vector3d &pos,
     return NO_FRONTIER;
   }
 
-  ros::Time t1 = ros::Time::now();
+  rclcpp::Time t1 = epic_ros::now();
   planner_manager_->topo_graph_->insertNodes(viewpoints, false);
   updateGoalNode();
-  ros::Time t2 = ros::Time::now();
-  cout << "insert viewpoint to graph time: " << (t2 - t1).toSec() * 1000
+  rclcpp::Time t2 = epic_ros::now();
+  cout << "insert viewpoint to graph time: " << (t2 - t1).seconds() * 1000
        << " ms" << endl;
   float curr_yaw = (float)planner_manager_->local_data_.curr_yaw_;
   vector<double> distance_odom2vp(viewpoints.size(), 0);
@@ -194,7 +193,7 @@ int FastExplorationManager::planGlobalPath(const Eigen::Vector3d &pos,
     last_goal_reachable = false;
   }
 
-  ros::Time t_start_cvp_1 = ros::Time::now();
+  rclcpp::Time t_start_cvp_1 = epic_ros::now();
   omp_set_num_threads(4);
   // clang-format off
   #pragma omp parallel for
@@ -215,7 +214,7 @@ int FastExplorationManager::planGlobalPath(const Eigen::Vector3d &pos,
       distance_odom2vp[i] = distance_lastgoal2vp[i];
     }
   }
-  ros::Time t_end_cvp_1 = ros::Time::now();
+  rclcpp::Time t_end_cvp_1 = epic_ros::now();
   if (bm_without_topo) {
     omp_set_num_threads(4);
     // clang-format off
@@ -237,9 +236,9 @@ int FastExplorationManager::planGlobalPath(const Eigen::Vector3d &pos,
         distance_odom2vp[i] = distance_lastgoal2vp[i];
       }
     }
-    ros::Time t_end_cvp_2 = ros::Time::now();
-    double cost_mat_with_topo = (t_end_cvp_1 - t_start_cvp_1).toSec() * 1000;
-    double cost_mat_without_topo = (t_end_cvp_2 - t_end_cvp_1).toSec() * 1000;
+    rclcpp::Time t_end_cvp_2 = epic_ros::now();
+    double cost_mat_with_topo = (t_end_cvp_1 - t_start_cvp_1).seconds() * 1000;
+    double cost_mat_without_topo = (t_end_cvp_2 - t_end_cvp_1).seconds() * 1000;
     cout << "cost mat topo: " << cost_mat_with_topo << "ms" << endl;
     cout << "cost mat point cloud: " << cost_mat_without_topo << "ms" << endl;
   }
@@ -309,14 +308,14 @@ int FastExplorationManager::planGlobalPath(const Eigen::Vector3d &pos,
   }
   vector<int> indices;
   indices.reserve(dim);
-  ros::Time start_tsp = ros::Time::now();
-  cout << "calculate tsp cost matrix cost " << (start_tsp - t2).toSec() * 1000
+  rclcpp::Time start_tsp = epic_ros::now();
+  cout << "calculate tsp cost matrix cost " << (start_tsp - t2).seconds() * 1000
        << "ms" << endl;
   solveLHK(mat, indices);
-  ros::Time end_tsp = ros::Time::now();
-  cout << "lkh solver cost: " << (end_tsp - start_tsp).toSec() * 1000 << "ms"
+  rclcpp::Time end_tsp = epic_ros::now();
+  cout << "lkh solver cost: " << (end_tsp - start_tsp).seconds() * 1000 << "ms"
        << endl;
-  // if ((end_tsp - start_tsp).toSec() * 1000 > 100)
+  // if ((end_tsp - start_tsp).seconds() * 1000 > 100)
   //   exit(0);
   ed_->global_tour_.clear();
   for (auto &i : indices) {
@@ -330,7 +329,7 @@ int FastExplorationManager::planGlobalPath(const Eigen::Vector3d &pos,
   if (!last_goal_reachable)
     last_frame_value = viewpoint_reachable_distance[indices[1]];
 
-  ros::Time end = ros::Time::now();
+  rclcpp::Time end = epic_ros::now();
   planner_manager_->topo_graph_->removeNodes(viewpoints);
   planner_manager_->graph_visualizer_->vizTour(ed_->global_tour_, VizColor::RED,
                                                "global");

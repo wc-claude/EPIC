@@ -11,7 +11,7 @@ void TopoGraph::generateBubble(const Eigen::Vector3f &low_bd,
                                const Eigen::Vector3f &high_bd,
                                vector<BubbleNode::Ptr> &bubble_node_vec,
                                vector<bool> &check_flags) {
-  ros::Time start = ros::Time::now();
+  rclcpp::Time start = epic_ros::now();
   Eigen::Vector3f center = (low_bd + high_bd) / 2.0;
   Eigen::Vector3f bd_size = high_bd - low_bd;
   if (!lidar_map_interface_->IsInBox(center))
@@ -26,7 +26,7 @@ void TopoGraph::generateBubble(const Eigen::Vector3f &low_bd,
   Eigen::Vector3i region_idx;
   getIndex(center, region_idx);
   if (!reg_map_idx2ptr_.count(region_idx)) {
-    ROS_ERROR("148 region idx not in map");
+    RCLCPP_ERROR(epic_ros::logger(), "148 region idx not in map");
     exit(1);
   }
   Eigen::Vector3f region_bd_min, region_bd_max;

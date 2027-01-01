@@ -1,92 +1,62 @@
-PROJECT(local_sensing_node)
-CMAKE_MINIMUM_REQUIRED(VERSION 2.8.3)
-SET(CMAKE_BUILD_TYPE Release) # Release, RelWithDebInfo
-SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++14")
-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -Wall")
-# SET(CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
-SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fopenmp")
-# SET(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -pg")
-# SET(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -pg")
+cmake_minimum_required(VERSION 3.16)
+project(local_sensing_node)
 
-add_definitions(-DROOT_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/\")
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_FLAGS_RELEASE "-O3")
 
-  find_package(Eigen3 REQUIRED)
-  find_package(OpenCV REQUIRED)
-  # find_package(Pangolin 0.4 REQUIRED)
-  find_package(GLEW REQUIRED)
-  find_package(OpenGL REQUIRED)
-  find_package(glfw3 REQUIRED)
-  find_package(catkin REQUIRED COMPONENTS
-      roscpp roslib cmake_modules pcl_ros sensor_msgs geometry_msgs nav_msgs quadrotor_msgs cv_bridge)
+find_package(ament_cmake REQUIRED)
+find_package(ament_index_cpp REQUIRED)
+find_package(cv_bridge REQUIRED)
+find_package(epic_ros REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
+find_package(pcl_conversions REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(tf2_ros REQUIRED)
+find_package(Eigen3 REQUIRED)
+find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs highgui)
+find_package(OpenMP REQUIRED)
+find_package(PCL REQUIRED COMPONENTS common io filters kdtree search features)
 
-      FIND_PACKAGE(Boost REQUIRED COMPONENTS filesystem iostreams program_options system serialization)
-      if(Boost_FOUND)
-        INCLUDE_DIRECTORIES(${Boost_INCLUDE_DIRS})
-        LINK_DIRECTORIES(${Boost_LIBRARY_DIRS})
-      endif()
+set(DEPS
+  ament_index_cpp cv_bridge epic_ros geometry_msgs nav_msgs pcl_conversions
+  sensor_msgs tf2_ros OpenCV PCL)
 
-      set(CMAKE_CXX_STANDARD_REQUIRED ON)
-      set(CMAKE_CXX_EXTENSIONS ON)
-      set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake/modules/")
-      link_directories(${CMAKE_SOURCE_DIR}/lib)
+# LiDAR renderer that runs on the CPU. Needs no graphics card and no display.
+add_executable(pcl_render_node
+  src/pointcloud_render_node.cpp
+  include/ikd-Tree/ikd_Tree.cpp
+  include/FOV_Checker/FOV_Checker.cpp)
+target_include_directories(pcl_render_node PRIVATE include)
+ament_target_dependencies(pcl_render_node ${DEPS})
+target_link_libraries(pcl_render_node Eigen3::Eigen OpenMP::OpenMP_CXX)
+install(TARGETS pcl_render_node DESTINATION lib/${PROJECT_NAME})
 
-  add_library(GLAD include/glad.c)
-  set(LIBS ${LIBS} GLAD)
+# LiDAR renderer that uses OpenGL. Only built when GLFW is installed
+# (sudo apt install libglfw3-dev); everything else works without it.
+find_package(glfw3 QUIET)
+if(glfw3_FOUND)
+  add_library(glad STATIC include/glad.c)
+  target_include_directories(glad PUBLIC include)
+  target_link_libraries(glad PUBLIC ${CMAKE_DL_LIBS})
 
-  catkin_package(
-      DEPENDS Eigen
-      CATKIN_DEPENDS roscpp roslib pcl_ros image_transport
-  )
-
-# add_compile_options(-pg)
-# SET(catkin_LIBRARIES ${catkin_LIBRARIES} -pg)
-
-  include_directories(
-    SYSTEM
-    include
-    ${catkin_INCLUDE_DIRS}
-    ${Eigen_INCLUDE_DIRS}
-    ${OpenCV_INCLUDE_DIRS}
-    ${Pangolin_INCLUDE_DIRS}
-    ${OPENGL_INCLUDE_DIR}
-    ${GLEW_INCLUDE_DIRS}
-    ${glfw3_INCLUDE_DIRS}
-  )
-
-  
-
-  add_executable(
-    pcl_render_node
-    src/pointcloud_render_node.cpp
-    include/ikd-Tree/ikd_Tree.cpp
-    include/FOV_Checker/FOV_Checker.cpp
-    #src/raycast.cpp
-  )
-
-  target_link_libraries( pcl_render_node
-    #include
-    ${catkin_LIBRARIES}
-    ${PCL_LIBRARIES}
-    ${OpenCV_LIBS}
-  )
-
-  add_executable(
-    opengl_render_node
+  add_executable(opengl_render_node
     src/opengl_render_node.cpp
     include/ikd-Tree/ikd_Tree.cpp
-    include/FOV_Checker/FOV_Checker.cpp
-  )
- set(glfw3_LIBS /usr/lib/x86_64-linux-gnu/libglfw.so)
-  target_link_libraries( opengl_render_node
-    # include
-    ${catkin_LIBRARIES}
-    ${PCL_LIBRARIES}
-    ${OpenCV_LIBS}
-    # pango_display
-    ${Pangolin_LIBRARIES}
-    ${Boost_LIBRARIES}
-    ${OPENGL_LIBRARIES}
-    ${GLEW_LIBRARIES}
-    ${glfw3_LIBS}
-    ${LIBS}
-  )
+    include/FOV_Checker/FOV_Checker.cpp)
+  target_include_directories(opengl_render_node PRIVATE include)
+  ament_target_dependencies(opengl_render_node ${DEPS})
+  target_link_libraries(opengl_render_node glad glfw Eigen3::Eigen OpenMP::OpenMP_CXX)
+  install(TARGETS opengl_render_node DESTINATION lib/${PROJECT_NAME})
+  install(FILES include/360camera.vs include/camera.fs
+    DESTINATION share/${PROJECT_NAME}/shaders)
+else()
+  message(WARNING "GLFW not found: building without the GPU LiDAR renderer. "
+    "Simulations will use the CPU renderer (use_gpu:=false).")
+endif()
+
+ament_package()

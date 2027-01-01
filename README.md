@@ -63,39 +63,62 @@ Please kindly star ⭐️ this project if it helps you. We take great efforts to
 
 ## 🛠️ Installation
 
+> This branch is a native **ROS 2** port. The original ROS 1 (Noetic) version is on `main`.
+
 ### Test Environment
-* Ubuntu 20.04
-* ROS Noetic
+* Ubuntu 22.04
+* ROS 2 Humble (`ros-humble-desktop`) and colcon (`python3-colcon-common-extensions`)
 * C++17
 
 ### 🚀 Quick Start
 
-#### Clone our repository and build
+#### Clone the repository and build
 ```bash
-git clone https://github.com/SYSU-STAR/EPIC.git
-cd EPIC 
-catkin build
+git clone -b claude/ros2-humble https://github.com/wc-claude/EPIC.git
+cd EPIC
+source /opt/ros/humble/setup.bash
+colcon build --symlink-install
 ```
-#### Download dataset 
-Download simulation maps from my [Google cloud](https://drive.google.com/drive/folders/1tuoVo8PL1m2cmmufkHpu4e7hK36WhJs3?usp=drive_link), create the folder `MARSIM/map_generator/resource` if it doesn't exist, and move the downloaded maps to this folder.
+No other packages are needed. Two optional notes:
+
+* `sudo apt install libglfw3-dev` before building also builds the GPU version of the LiDAR simulator. Without it the LiDAR is simulated on the CPU, which needs no graphics card but is slower.
+* If the build runs out of memory, use `colcon build --symlink-install --parallel-workers 1`.
+
+If you built this folder with ROS 1 before, delete its old `build` and `devel` folders first.
+
+#### Download dataset
+Download the simulation maps from the authors' [Google Drive](https://drive.google.com/drive/folders/1tuoVo8PL1m2cmmufkHpu4e7hK36WhJs3?usp=drive_link) and move them to `src/MARSIM/map_generator/resource`:
 
 ```bash
-mkdir -p MARSIM/map_generator/resource
-mv /path/to/downloaded/maps/*.pcd MARSIM/map_generator/resource/
+mkdir -p src/MARSIM/map_generator/resource
+mv /path/to/downloaded/maps/*.pcd src/MARSIM/map_generator/resource/
 ```
+The files must be called `garage.pcd`, `cave.pcd` and `factory.pcd`. There is no need to build again.
 
-#### Run program 
+#### Run program
 ```bash
-source ./devel/setup.zsh && roslaunch epic_planner garage.launch
+source install/setup.bash
+ros2 launch epic_planner garage.launch.py
 ```
-Trigger the quadrotor by the `2D Nav Goal` in Rviz.
+You can replace `garage` with `cave` or `factory`. Once the drone has appeared, start it with `2D Goal Pose` in RViz (click anywhere in the map), or from another terminal:
 
-You can replace `garage` with other maps. We provide three test scenarios: `garage`, `cave` and `factory`.
+```bash
+source /opt/ros/humble/setup.bash
+ros2 topic pub --once /move_base_simple/goal geometry_msgs/msg/PoseStamped \
+  "{header: {frame_id: world}, pose: {orientation: {w: 1.0}}}"
+```
 
-Our simulation environment is developed based on the GPU version of MARSIM. So if you don't have a GPU, you may need to make some necessary modifications to the simulator.
+| Argument | Values | Meaning |
+| --- | --- | --- |
+| `use_gpu:=` | `auto` (default), `true`, `false` | Simulate the LiDAR with OpenGL or on the CPU. `auto` uses OpenGL if it was built and works on this machine. |
+| `rviz:=` | `true` (default), `false` | Open RViz. Use `false` in a terminal without a display, such as plain SSH. |
+| `map_file:=` | a path | Use a `.pcd` file from somewhere else. |
+
 ## ⚠️ Known Issues
 
-* After launching the program, if the terminal keeps displaying a `no odom` warning, this is likely due to graphics card compatibility issues. Please refer to [this issue](https://github.com/SYSU-STAR/EPIC/issues/6) for solutions.
+* If the terminal keeps showing `no odom`, the planner is not getting LiDAR data. Look further up for an error from the LiDAR renderer, and try `use_gpu:=false`.
+* With `use_gpu:=false`, a large map can take about half a minute to get ready, and the LiDAR may update only a few times per second.
+* These parts of the original repository are not needed by the simulation and have not been ported. They are still ROS 1 code and are not built: `MARSIM/test_interface`, `MARSIM/Utils/rviz_plugins`, `MARSIM/Utils/uav_utils`, the serial encoder/decoder and unused messages in `quadrotor_msgs`, and the unused sources `planning_visualization`, `process_msg.cpp`, `traj_generator.cpp`, `fast_planner_node.cpp`, `local_explore_fsm.h`, `bubble_viszer.hpp` and `dynamics_test.launch`.
 
 
 ## 🤓 Acknowledgments

@@ -1,13 +1,13 @@
 #ifndef VISUALIZER_HPP
 #define VISUALIZER_HPP
 
-#include <geometry_msgs/Point.h>
-#include <geometry_msgs/PoseStamped.h>
-#include <ros/ros.h>
-#include <sensor_msgs/PointCloud2.h>
-#include <std_msgs/Float64.h>
-#include <visualization_msgs/Marker.h>
-#include <visualization_msgs/MarkerArray.h>
+#include <geometry_msgs/msg/point.hpp>
+#include <geometry_msgs/msg/pose_stamped.hpp>
+#include <epic_ros/epic_ros.hpp>
+#include <sensor_msgs/msg/point_cloud2.hpp>
+#include <std_msgs/msg/float64.hpp>
+#include <visualization_msgs/msg/marker.hpp>
+#include <visualization_msgs/msg/marker_array.hpp>
 
 #include <chrono>
 #include <cmath>
@@ -22,51 +22,51 @@
 class Visualizer {
 private:
   // config contains the scale for some markers
-  ros::NodeHandle nh;
+  rclcpp::Node::SharedPtr nh;
 
   // These are publishers for path, waypoints on the trajectory,
   // the entire trajectory, the mesh of free-space polytopes,
   // the edge of free-space polytopes, and spheres for safety radius
-  ros::Publisher routePub;
-  ros::Publisher routeIdPub;
-  ros::Publisher wayPointsPub;
-  ros::Publisher trajectoryPub;
-  ros::Publisher meshPub;
-  ros::Publisher edgePub;
-  ros::Publisher spherePub;
-  ros::Publisher PolysGenerate_timecostPub;
-  ros::Publisher trajOptimize_timecostPub;
-  ros::Publisher pointCloudProcess_timecostPub;
-  ros::Publisher totoalOptimize_timecostPub;
+  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr routePub;
+  rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr routeIdPub;
+  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr wayPointsPub;
+  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr trajectoryPub;
+  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr meshPub;
+  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr edgePub;
+  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr spherePub;
+  rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr PolysGenerate_timecostPub;
+  rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr trajOptimize_timecostPub;
+  rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr pointCloudProcess_timecostPub;
+  rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr totoalOptimize_timecostPub;
 
 public:
-  ros::Publisher speedPub;
-  ros::Publisher thrPub;
-  ros::Publisher tiltPub;
-  ros::Publisher bdrPub;
-  ros::Publisher cloud_inputPub;
+  rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr speedPub;
+  rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr thrPub;
+  rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr tiltPub;
+  rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr bdrPub;
+  rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr cloud_inputPub;
 
 public:
   Visualizer() {};
 
-  void init(ros::NodeHandle &nh_) {
+  void init(const rclcpp::Node::SharedPtr &nh_) {
     nh = nh_;
-    routePub = nh.advertise<visualization_msgs::Marker>("/visualizer/route", 10);
-    routeIdPub = nh.advertise<visualization_msgs::MarkerArray>("/visualizer/routeid", 10);
-    wayPointsPub = nh.advertise<visualization_msgs::Marker>("/visualizer/waypoints", 10);
-    trajectoryPub = nh.advertise<visualization_msgs::Marker>("/visualizer/trajectory", 10);
-    meshPub = nh.advertise<visualization_msgs::Marker>("/visualizer/mesh", 1000);
-    edgePub = nh.advertise<visualization_msgs::Marker>("/visualizer/edge", 1000);
-    spherePub = nh.advertise<visualization_msgs::Marker>("/visualizer/spheres", 1000);
-    speedPub = nh.advertise<std_msgs::Float64>("/visualizer/speed", 1000);
-    thrPub = nh.advertise<std_msgs::Float64>("/visualizer/total_thrust", 1000);
-    tiltPub = nh.advertise<std_msgs::Float64>("/visualizer/tilt_angle", 1000);
-    bdrPub = nh.advertise<std_msgs::Float64>("/visualizer/body_rate", 1000);
-    PolysGenerate_timecostPub = nh.advertise<std_msgs::Float64>("/visualizer/PolysGenerate_timecost", 1000);
-    trajOptimize_timecostPub = nh.advertise<std_msgs::Float64>("/visualizer/trajOptimize_timecost", 1000);
-    pointCloudProcess_timecostPub = nh.advertise<std_msgs::Float64>("/visualizer/pointCloudProcess_timecost", 1000);
-    totoalOptimize_timecostPub = nh.advertise<std_msgs::Float64>("/visualizer/totoalOptimize_timecost", 1000);
-    cloud_inputPub = nh.advertise<sensor_msgs::PointCloud2>("/visualizer/cloud_input", 10);
+    routePub = nh->create_publisher<visualization_msgs::msg::Marker>("/visualizer/route", 10);
+    routeIdPub = nh->create_publisher<visualization_msgs::msg::MarkerArray>("/visualizer/routeid", 10);
+    wayPointsPub = nh->create_publisher<visualization_msgs::msg::Marker>("/visualizer/waypoints", 10);
+    trajectoryPub = nh->create_publisher<visualization_msgs::msg::Marker>("/visualizer/trajectory", 10);
+    meshPub = nh->create_publisher<visualization_msgs::msg::Marker>("/visualizer/mesh", 1000);
+    edgePub = nh->create_publisher<visualization_msgs::msg::Marker>("/visualizer/edge", 1000);
+    spherePub = nh->create_publisher<visualization_msgs::msg::Marker>("/visualizer/spheres", 1000);
+    speedPub = nh->create_publisher<std_msgs::msg::Float64>("/visualizer/speed", 1000);
+    thrPub = nh->create_publisher<std_msgs::msg::Float64>("/visualizer/total_thrust", 1000);
+    tiltPub = nh->create_publisher<std_msgs::msg::Float64>("/visualizer/tilt_angle", 1000);
+    bdrPub = nh->create_publisher<std_msgs::msg::Float64>("/visualizer/body_rate", 1000);
+    PolysGenerate_timecostPub = nh->create_publisher<std_msgs::msg::Float64>("/visualizer/PolysGenerate_timecost", 1000);
+    trajOptimize_timecostPub = nh->create_publisher<std_msgs::msg::Float64>("/visualizer/trajOptimize_timecost", 1000);
+    pointCloudProcess_timecostPub = nh->create_publisher<std_msgs::msg::Float64>("/visualizer/pointCloudProcess_timecost", 1000);
+    totoalOptimize_timecostPub = nh->create_publisher<std_msgs::msg::Float64>("/visualizer/totoalOptimize_timecost", 1000);
+    cloud_inputPub = nh->create_publisher<sensor_msgs::msg::PointCloud2>("/visualizer/cloud_input", 10);
   }
 
   inline Eigen::Vector3d jetColorMap(double value) {
@@ -99,13 +99,13 @@ public:
 
   // Visualize the trajectory and its front-end path
   inline void visualizeRoute(const std::vector<Eigen::Vector3f> &route) {
-    visualization_msgs::Marker routeMarker;
+    visualization_msgs::msg::Marker routeMarker;
     routeMarker.id = 0;
-    routeMarker.type = visualization_msgs::Marker::LINE_LIST;
-    routeMarker.header.stamp = ros::Time::now();
+    routeMarker.type = visualization_msgs::msg::Marker::LINE_LIST;
+    routeMarker.header.stamp = epic_ros::now();
     routeMarker.header.frame_id = "world";
     routeMarker.pose.orientation.w = 1.00;
-    routeMarker.action = visualization_msgs::Marker::ADD;
+    routeMarker.action = visualization_msgs::msg::Marker::ADD;
     routeMarker.ns = "route";
     routeMarker.color.r = 1.0f;
     routeMarker.color.g = 0.9f;
@@ -121,7 +121,7 @@ public:
           last = it;
           continue;
         }
-        geometry_msgs::Point point;
+        geometry_msgs::msg::Point point;
 
         point.x = last(0);
         point.y = last(1);
@@ -133,21 +133,21 @@ public:
         routeMarker.points.push_back(point);
         last = it;
       }
-      // ROS_INFO("route num = %d", routeMarker.points.size());
-      routePub.publish(routeMarker);
+      // RCLCPP_INFO(epic_ros::logger(), "route num = %d", routeMarker.points.size());
+      routePub->publish(routeMarker);
     }
 
   }
 
   template <int D> inline void visualize(const Trajectory<D> &traj, double max_vel) {
-    visualization_msgs::Marker wayPointsMarker, trajMarker;
-    visualization_msgs::Marker routeMarker;
+    visualization_msgs::msg::Marker wayPointsMarker, trajMarker;
+    visualization_msgs::msg::Marker routeMarker;
     routeMarker.id = 0;
-    routeMarker.type = visualization_msgs::Marker::LINE_LIST;
-    routeMarker.header.stamp = ros::Time::now();
+    routeMarker.type = visualization_msgs::msg::Marker::LINE_LIST;
+    routeMarker.header.stamp = epic_ros::now();
     routeMarker.header.frame_id = "world";
     routeMarker.pose.orientation.w = 1.00;
-    routeMarker.action = visualization_msgs::Marker::ADD;
+    routeMarker.action = visualization_msgs::msg::Marker::ADD;
     routeMarker.ns = "route";
     routeMarker.color.r = 1.0f;
     routeMarker.color.g = 0.9f;
@@ -158,9 +158,9 @@ public:
     wayPointsMarker.id = 0;
     wayPointsMarker.header.frame_id = "world";
     wayPointsMarker.pose.orientation.w = 1.00;
-    wayPointsMarker.action = visualization_msgs::Marker::ADD;
+    wayPointsMarker.action = visualization_msgs::msg::Marker::ADD;
 
-    wayPointsMarker.type = visualization_msgs::Marker::SPHERE_LIST;
+    wayPointsMarker.type = visualization_msgs::msg::Marker::SPHERE_LIST;
     wayPointsMarker.ns = "waypoints";
     wayPointsMarker.color.r = 1.0f;
     wayPointsMarker.color.g = 0.0f;
@@ -170,7 +170,7 @@ public:
     wayPointsMarker.scale.z = 0.35;
 
     trajMarker = wayPointsMarker;
-    trajMarker.type = visualization_msgs::Marker::SPHERE_LIST;
+    trajMarker.type = visualization_msgs::msg::Marker::SPHERE_LIST;
     trajMarker.header.frame_id = "world";
     trajMarker.id = 0;
     trajMarker.ns = "trajectory";
@@ -184,20 +184,20 @@ public:
     if (traj.getPieceNum() > 0) {
       Eigen::MatrixXd wps = traj.getPositions();
       for (int i = 0; i < wps.cols(); i++) {
-        geometry_msgs::Point point;
+        geometry_msgs::msg::Point point;
         point.x = wps.col(i)(0);
         point.y = wps.col(i)(1);
         point.z = wps.col(i)(2);
         wayPointsMarker.points.push_back(point);
       }
 
-      wayPointsPub.publish(wayPointsMarker);
+      wayPointsPub->publish(wayPointsMarker);
     }
 
     if (traj.getPieceNum() > 0) {
       double T = 0.01;
       for (double t = T; t < traj.getTotalDuration(); t += T) {
-        geometry_msgs::Point point;
+        geometry_msgs::msg::Point point;
         Eigen::Vector3d X = traj.getPos(t);
         double vel = traj.getVel(t).norm() / max_vel;
         Eigen::Vector3d color = jetColorMap(vel);
@@ -210,7 +210,7 @@ public:
         trajMarker.colors.push_back(trajMarker.color);
         trajMarker.points.push_back(point);
       }
-      trajectoryPub.publish(trajMarker);
+      trajectoryPub->publish(trajMarker);
     }
   }
 
@@ -240,14 +240,14 @@ public:
     }
 
     // RVIZ support tris for visualization
-    visualization_msgs::Marker meshMarker, edgeMarker;
+    visualization_msgs::msg::Marker meshMarker, edgeMarker;
 
     meshMarker.id = 0;
-    meshMarker.header.stamp = ros::Time::now();
+    meshMarker.header.stamp = epic_ros::now();
     meshMarker.header.frame_id = "world";
     meshMarker.pose.orientation.w = 1.00;
-    meshMarker.action = visualization_msgs::Marker::ADD;
-    meshMarker.type = visualization_msgs::Marker::TRIANGLE_LIST;
+    meshMarker.action = visualization_msgs::msg::Marker::ADD;
+    meshMarker.type = visualization_msgs::msg::Marker::TRIANGLE_LIST;
     meshMarker.ns = "mesh";
     meshMarker.color.r = 0.00;
     meshMarker.color.g = 0.00;
@@ -258,7 +258,7 @@ public:
     meshMarker.scale.z = 1.0;
 
     edgeMarker = meshMarker;
-    edgeMarker.type = visualization_msgs::Marker::LINE_LIST;
+    edgeMarker.type = visualization_msgs::msg::Marker::LINE_LIST;
     edgeMarker.ns = "edge";
     if (red_edge) {
       edgeMarker.color.r = 1.00;
@@ -272,7 +272,7 @@ public:
     edgeMarker.color.a = 0.20;
     edgeMarker.scale.x = 0.02;
 
-    geometry_msgs::Point point;
+    geometry_msgs::msg::Point point;
 
     int ptnum = mesh.cols();
 
@@ -296,22 +296,22 @@ public:
       }
     }
 
-    meshPub.publish(meshMarker);
-    edgePub.publish(edgeMarker);
+    meshPub->publish(meshMarker);
+    edgePub->publish(edgeMarker);
 
     return;
   }
 
   // Visualize all spheres with centers sphs and the same radius
   inline void visualizeSphere(const Eigen::Vector3d &center1, const Eigen::Vector3d &center2, const double &radius) {
-    visualization_msgs::Marker sphereMarkers, sphereDeleter;
+    visualization_msgs::msg::Marker sphereMarkers, sphereDeleter;
 
     sphereMarkers.id = 0;
-    sphereMarkers.type = visualization_msgs::Marker::SPHERE_LIST;
-    sphereMarkers.header.stamp = ros::Time::now();
+    sphereMarkers.type = visualization_msgs::msg::Marker::SPHERE_LIST;
+    sphereMarkers.header.stamp = epic_ros::now();
     sphereMarkers.header.frame_id = "world";
     sphereMarkers.pose.orientation.w = 1.00;
-    sphereMarkers.action = visualization_msgs::Marker::ADD;
+    sphereMarkers.action = visualization_msgs::msg::Marker::ADD;
     sphereMarkers.ns = "spheres";
     sphereMarkers.color.r = 0.00;
     sphereMarkers.color.g = 0.00;
@@ -322,9 +322,9 @@ public:
     sphereMarkers.scale.z = radius * 2.0;
 
     sphereDeleter = sphereMarkers;
-    sphereDeleter.action = visualization_msgs::Marker::DELETE;
+    sphereDeleter.action = visualization_msgs::msg::Marker::DELETE;
 
-    geometry_msgs::Point point;
+    geometry_msgs::msg::Point point;
     point.x = center1(0);
     point.y = center1(1);
     point.z = center1(2);
@@ -334,19 +334,19 @@ public:
     point.z = center2(2);
     sphereMarkers.points.push_back(point);
 
-    // spherePub.publish(sphereDeleter);
-    spherePub.publish(sphereMarkers);
+    // spherePub->publish(sphereDeleter);
+    spherePub->publish(sphereMarkers);
   }
 
   inline void visualizeStartGoal(const Eigen::Vector3d &center, const double &radius, const int sg) {
-    visualization_msgs::Marker sphereMarkers, sphereDeleter;
+    visualization_msgs::msg::Marker sphereMarkers, sphereDeleter;
 
     sphereMarkers.id = sg;
-    sphereMarkers.type = visualization_msgs::Marker::SPHERE_LIST;
-    sphereMarkers.header.stamp = ros::Time::now();
+    sphereMarkers.type = visualization_msgs::msg::Marker::SPHERE_LIST;
+    sphereMarkers.header.stamp = epic_ros::now();
     sphereMarkers.header.frame_id = "world";
     sphereMarkers.pose.orientation.w = 1.00;
-    sphereMarkers.action = visualization_msgs::Marker::ADD;
+    sphereMarkers.action = visualization_msgs::msg::Marker::ADD;
     sphereMarkers.ns = "StartGoal";
     sphereMarkers.color.r = 1.00;
     sphereMarkers.color.g = 0.00;
@@ -357,41 +357,41 @@ public:
     sphereMarkers.scale.z = radius * 2.0;
 
     sphereDeleter = sphereMarkers;
-    sphereDeleter.action = visualization_msgs::Marker::DELETEALL;
+    sphereDeleter.action = visualization_msgs::msg::Marker::DELETEALL;
 
-    geometry_msgs::Point point;
+    geometry_msgs::msg::Point point;
     point.x = center(0);
     point.y = center(1);
     point.z = center(2);
     sphereMarkers.points.push_back(point);
 
     if (sg == 0) {
-      spherePub.publish(sphereDeleter);
-      ros::Duration(1.0e-9).sleep();
-      sphereMarkers.header.stamp = ros::Time::now();
+      spherePub->publish(sphereDeleter);
+      epic_ros::sleep(1.0e-9);
+      sphereMarkers.header.stamp = epic_ros::now();
     }
-    spherePub.publish(sphereMarkers);
+    spherePub->publish(sphereMarkers);
   }
 
   inline void visualizeTimeCost(const double PolysGenerate_time, const double trajOptimize_time, const double pointCloudProcess_time) {
-    std_msgs::Float64 time_cost;
+    std_msgs::msg::Float64 time_cost;
     time_cost.data = PolysGenerate_time;
-    PolysGenerate_timecostPub.publish(time_cost);
+    PolysGenerate_timecostPub->publish(time_cost);
     time_cost.data = trajOptimize_time;
-    trajOptimize_timecostPub.publish(time_cost);
+    trajOptimize_timecostPub->publish(time_cost);
     time_cost.data = pointCloudProcess_time;
-    pointCloudProcess_timecostPub.publish(time_cost);
+    pointCloudProcess_timecostPub->publish(time_cost);
     time_cost.data = PolysGenerate_time + pointCloudProcess_time + trajOptimize_time;
-    totoalOptimize_timecostPub.publish(time_cost);
+    totoalOptimize_timecostPub->publish(time_cost);
   }
 
   // inline void visualizeCloud(
   //     const pcl::PointCloud<pcl::PointXYZ>::Ptr cloud) {
-  //     sensor_msgs::PointCloud2 cloud_msg;
+  //     sensor_msgs::msg::PointCloud2 cloud_msg;
   //     pcl::toROSMsg(*cloud, cloud_msg);
-  //     cloud_msg.header.stamp = ros::Time::now();
+  //     cloud_msg.header.stamp = epic_ros::now();
   //     cloud_msg.header.frame_id = "world";
-  //     cloud_inputPub.publish(cloud_msg);
+  //     cloud_inputPub->publish(cloud_msg);
   // }
 };
 

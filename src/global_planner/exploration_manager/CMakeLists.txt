@@ -1,75 +1,85 @@
-cmake_minimum_required(VERSION 2.8.3)
+cmake_minimum_required(VERSION 3.16)
 project(epic_planner)
 
-set(CMAKE_BUILD_TYPE "Release")
-# set(CMAKE_BUILD_TYPE "Debug")
-# set(CMAKE_BUILD_TYPE "RelWithDebInfo")
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_FLAGS_RELEASE "-O3")
 
-set(CMAKE_CXX_FLAGS "-std=c++14")
-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -Wall")
+find_package(ament_cmake REQUIRED)
+find_package(epic_ros REQUIRED)
+find_package(frontier_manager REQUIRED)
+find_package(lkh_tsp_solver REQUIRED)
+find_package(message_filters REQUIRED)
+find_package(nav_msgs REQUIRED)
+find_package(path_searching REQUIRED)
+find_package(plan_manage REQUIRED)
+find_package(pointcloud_topo REQUIRED)
+find_package(quadrotor_msgs REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
+find_package(traj_utils REQUIRED)
+find_package(visualization_msgs REQUIRED)
 find_package(Eigen3 REQUIRED)
-find_package(PCL 1.7 REQUIRED)
 find_package(OpenMP REQUIRED)
-find_package(OpenCV REQUIRED)
 
-# find_package(CGAL REQUIRED)
-find_package(catkin REQUIRED COMPONENTS
-  roscpp
-  std_msgs
-  geometry_msgs
-  quadrotor_msgs
-  pointcloud_topo
-  path_searching
-  cv_bridge
-
-  # active_perception
+add_library(epic_planner SHARED
+  src/fast_exploration_manager.cpp)
+target_include_directories(epic_planner PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+ament_target_dependencies(epic_planner PUBLIC
+  epic_ros
   frontier_manager
-
-  # bspline
-  # bspline_opt
-  traj_utils
   lkh_tsp_solver
-  plan_manage
-  cv_bridge
   message_filters
-
-)
-
-catkin_package(
-  INCLUDE_DIRS include
-  LIBRARIES epic_planner
-  CATKIN_DEPENDS pointcloud_topo active_perception path_searching traj_utils lkh_tsp_solver plan_manage frontier_manager
-
-  # DEPENDS system_lib
-)
-
-# include_directories(/home/lin/workspace/CGAL-5.6.1/include)
-include_directories(
-  include
-  SYSTEM
-  ${catkin_INCLUDE_DIRS} ${PROJECT_SOURCE_DIR}/include
-  ${EIGEN3_INCLUDE_DIR}
-  ${PCL_INCLUDE_DIRS}
-)
-
-
+  nav_msgs
+  path_searching
+  plan_manage
+  pointcloud_topo
+  quadrotor_msgs
+  sensor_msgs
+  std_msgs
+  traj_utils
+  visualization_msgs)
+target_link_libraries(epic_planner PUBLIC Eigen3::Eigen OpenMP::OpenMP_CXX)
 
 add_executable(exploration_node
   src/exploration_node.cpp
   src/fast_exploration_fsm.cpp
-  src/fsm_utils.cpp
-)
+  src/fsm_utils.cpp)
+target_include_directories(exploration_node PRIVATE include)
+ament_target_dependencies(exploration_node
+  epic_ros
+  frontier_manager
+  lkh_tsp_solver
+  message_filters
+  nav_msgs
+  path_searching
+  plan_manage
+  pointcloud_topo
+  quadrotor_msgs
+  sensor_msgs
+  std_msgs
+  traj_utils
+  visualization_msgs)
+target_link_libraries(exploration_node epic_planner Eigen3::Eigen OpenMP::OpenMP_CXX)
 
-target_link_libraries(exploration_node
-  ${catkin_LIBRARIES}
-  OpenMP::OpenMP_CXX
-  # remesh_isotropic_planar
-  epic_planner
-)
+install(TARGETS epic_planner
+  EXPORT export_epic_planner
+  ARCHIVE DESTINATION lib
+  LIBRARY DESTINATION lib
+  RUNTIME DESTINATION bin)
+install(DIRECTORY include/ DESTINATION include)
+install(TARGETS exploration_node
+  DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY config launch
+  DESTINATION share/${PROJECT_NAME}
+  PATTERN "*.rviz" EXCLUDE)
 
-add_library(epic_planner
-  src/fast_exploration_manager.cpp
-)
-target_link_libraries(epic_planner
-  ${catkin_LIBRARIES}
-)
+ament_export_targets(export_epic_planner HAS_LIBRARY_TARGET)
+ament_export_dependencies(epic_ros frontier_manager lkh_tsp_solver message_filters nav_msgs path_searching plan_manage pointcloud_topo quadrotor_msgs sensor_msgs std_msgs traj_utils visualization_msgs Eigen3 OpenMP)
+
+ament_package()

@@ -12,9 +12,9 @@
 #include <pcl/point_types.h>
 #include <pcl_conversions/pcl_conversions.h>
 #include <plan_manage/planner_manager.h>
-#include <std_msgs/Int32.h>
+#include <std_msgs/msg/int32.hpp>
 #include <thread>
-#include <visualization_msgs/Marker.h>
+#include <visualization_msgs/msg/marker.hpp>
 
 namespace fast_planner {
 // SECTION interfaces for setup and query
@@ -39,17 +39,17 @@ void FastPlannerManager::printTimeCost(double time_threhold, double time_cost,
 }
 
 void FastPlannerManager::initPlanModules(
-    ros::NodeHandle &nh, ParallelBubbleAstar::Ptr &parallel_path_finder,
+    const rclcpp::Node::SharedPtr &nh, ParallelBubbleAstar::Ptr &parallel_path_finder,
     TopoGraph::Ptr &graph) {
 
   local_data_.traj_id_ = 0;
 
   lidar_map_interface_ = graph->lidar_map_interface_;
-  nh.getParam("max_traj_len", max_traj_len_);
-  nh.getParam("lidar_perception/max_ray_length", max_ray_length);
-  nh.getParam("lidar_perception/fov_up", fov_up);
-  nh.getParam("lidar_perception/fov_down", fov_down);
-  nh.getParam("lidar_perception/lidar_pitch", lidar_pitch);
+  epic_ros::getParam(nh, "max_traj_len", max_traj_len_);
+  epic_ros::getParam(nh, "lidar_perception.max_ray_length", max_ray_length);
+  epic_ros::getParam(nh, "lidar_perception.fov_up", fov_up);
+  epic_ros::getParam(nh, "lidar_perception.fov_down", fov_down);
+  epic_ros::getParam(nh, "lidar_perception.lidar_pitch", lidar_pitch);
 
   gcopter_viz_.reset(new Visualizer);
   gcopter_viz_->init(nh);
@@ -66,40 +66,40 @@ void FastPlannerManager::initPlanModules(
   fast_searcher_.reset(new FastSearcher);
   fast_searcher_->init(topo_graph_, bubble_path_finder_);
 
-  pos_sub = nh.subscribe("/quad_0/lidar_slam/odom", 10,
-                         &FastPlannerManager::posCallback, this);
-  goal_sub = nh.subscribe("/move_base_simple/goal", 10,
-                          &FastPlannerManager::goalCallback, this);
-  yaw_state_pub = nh.advertise<std_msgs::Int32>("/quad_0/yaw_state", 10);
+  pos_sub = nh->create_subscription<nav_msgs::msg::Odometry>(
+      "/quad_0/lidar_slam/odom", 10,
+      [this](const nav_msgs::msg::Odometry::ConstSharedPtr msg) { posCallback(msg); });
+  goal_sub = nh->create_subscription<geometry_msgs::msg::PoseStamped>(
+      "/move_base_simple/goal", 10,
+      [this](const geometry_msgs::msg::PoseStamped::ConstSharedPtr msg) { goalCallback(msg); });
+  yaw_state_pub = nh->create_publisher<std_msgs::msg::Int32>("/quad_0/yaw_state", 10);
 }
 
 // test_gs
-void FastPlannerManager::posCallback(const nav_msgs::OdometryConstPtr &msg) {
+void FastPlannerManager::posCallback(const nav_msgs::msg::Odometry::ConstSharedPtr &msg) {
 
   // 提取四元数
   double roll, pitch;
-  tf::Quaternion quat;
-  tf::quaternionMsgToTF(msg->pose.pose.orientation, quat);
+  tf2::Quaternion quat(msg->pose.pose.orientation.x, msg->pose.pose.orientation.y, msg->pose.pose.orientation.z, msg->pose.pose.orientation.w);
 
   // 将四元数转换为Euler角
-  tf::Matrix3x3(quat).getRPY(roll, pitch, local_data_.curr_yaw_);
+  tf2::Matrix3x3(quat).getRPY(roll, pitch, local_data_.curr_yaw_);
 }
 
 void FastPlannerManager::goalCallback(
-    const geometry_msgs::PoseStampedConstPtr &msg) {
+    const geometry_msgs::msg::PoseStamped::ConstSharedPtr &msg) {
   // 提取四元数
   double roll, pitch;
-  tf::Quaternion quat;
-  tf::quaternionMsgToTF(msg->pose.orientation, quat);
+  tf2::Quaternion quat(msg->pose.orientation.x, msg->pose.orientation.y, msg->pose.orientation.z, msg->pose.orientation.w);
 
   // 将四元数转换为Euler角
-  tf::Matrix3x3(quat).getRPY(roll, pitch, local_data_.end_yaw_);
+  tf2::Matrix3x3(quat).getRPY(roll, pitch, local_data_.end_yaw_);
 }
 
 bool FastPlannerManager::checkTrajVelocity() {
   auto traj = local_data_.minco_traj_;
   double duration = local_data_.duration_;
-  double curr_time = (ros::Time::now() - local_data_.start_time_).toSec();
+  double curr_time = (epic_ros::now() - local_data_.start_time_).seconds();
   while (curr_time < duration) {
     Vector3d curr_vel = traj.getVel(curr_time);
     if (curr_vel.norm() > gcopter_config_->maxVelMag + 1.0) {
@@ -117,7 +117,7 @@ bool FastPlannerManager::checkTrajCollision(double &collision_time) {
 
   auto traj = local_data_.minco_traj_;
   double duration = local_data_.duration_;
-  double curr_time = (ros::Time::now() - local_data_.start_time_).toSec();
+  double curr_time = (epic_ros::now() - local_data_.start_time_).seconds();
   Vector3d last_sphere_cen_;
   if (curr_time > duration) {
     collision_time = duration;
@@ -148,7 +148,7 @@ bool FastPlannerManager::checkTrajCollision(double &collision_time) {
 bool FastPlannerManager::planExploreTraj(const vector<Eigen::Vector3f> &path,
                                          bool is_static) {
 
-  ros::Time start = ros::Time::now();
+  rclcpp::Time start = epic_ros::now();
 
   vector<Eigen::Vector3d> path_shorten;
   bool use_shorten_path = false;
@@ -226,7 +226,7 @@ bool FastPlannerManager::planExploreTraj(const vector<Eigen::Vector3f> &path,
     surf_points.emplace_back(point.x, point.y, point.z);
   }
 
-  ros::Time point_process_end_stamp = ros::Time::now();
+  rclcpp::Time point_process_end_stamp = epic_ros::now();
 
   std::vector<Eigen::MatrixX4d> hPolys; // 多面体飞行走廊
 
@@ -236,7 +236,7 @@ bool FastPlannerManager::planExploreTraj(const vector<Eigen::Vector3f> &path,
                        gcopter_config_->dilateRadiusSoft);
   Eigen::Matrix<double, 3, 4> iniState;
   Eigen::Matrix<double, 3, 4> finState;
-  double time_now = (ros::Time::now() - local_data_.start_time_).toSec();
+  double time_now = (epic_ros::now() - local_data_.start_time_).seconds();
   if (is_static) {
     // TSP、更新地图等会阻塞里程计回调函数，导致这里的数据不准，所以只有static才用
     iniState << local_data_.curr_pos_, Eigen::Vector3d::Zero(),
@@ -262,7 +262,7 @@ bool FastPlannerManager::planExploreTraj(const vector<Eigen::Vector3f> &path,
     }
   }
   if (start_idx == -1) {
-    ROS_ERROR("current position not in corridor");
+    RCLCPP_ERROR(epic_ros::logger(), "current position not in corridor");
     double time;
     bool safe =
         local_data_.traj_id_ >= 1 && checkTrajCollision(time) && time > 2.0;
@@ -275,9 +275,9 @@ bool FastPlannerManager::planExploreTraj(const vector<Eigen::Vector3f> &path,
   }
   sfc_gen::shortCut(hPolys);
 
-  // ros::Duration(1.0).sleep();
+  // epic_ros::sleep(1.0);
 
-  ros::Time hpoly_gen_end = ros::Time::now();
+  rclcpp::Time hpoly_gen_end = epic_ros::now();
 
   if (hPolys.size() < 2) {
     cout << "hPolys size < 2" << endl;
@@ -296,7 +296,7 @@ bool FastPlannerManager::planExploreTraj(const vector<Eigen::Vector3f> &path,
     }
   }
   if (front != hPolys.size() - 2) {
-    ROS_ERROR("front != hPolys.size() - 2");
+    RCLCPP_ERROR(epic_ros::logger(), "front != hPolys.size() - 2");
     Eigen::Vector3d inner;
     geo_utils::findInterior(hPolys[front], inner);
     finState << inner, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero(),
@@ -379,9 +379,9 @@ bool FastPlannerManager::planExploreTraj(const vector<Eigen::Vector3f> &path,
     std::cout << "traj empty!" << std::endl;
     return false;
   }
-  ros::Time optimize_end_stamp = ros::Time::now();
+  rclcpp::Time optimize_end_stamp = epic_ros::now();
   double trajOptimize_time =
-      (optimize_end_stamp - hpoly_gen_end).toSec() * 1000;
+      (optimize_end_stamp - hpoly_gen_end).seconds() * 1000;
   local_data_.traj_id_ += 1;
   local_data_.start_time_ = hpoly_gen_end;
   local_data_.start_pos_ = path_shorten.front();
@@ -405,7 +405,7 @@ bool FastPlannerManager::YawTrajOpt(double &start_yaw, double &end_yaw,
   Eigen::VectorXd opt_times_Yaw;
   double end_yaw_temp;
   double init_yaw;
-  double time_now = (ros::Time::now() - local_data_.start_time_).toSec();
+  double time_now = (epic_ros::now() - local_data_.start_time_).seconds();
   double yaw_sp, yaw_sv(0.0), yaw_sa(0.0), yaw_ep(end_yaw), yaw_ev(0.0),
       yaw_ea(0.0);
 
@@ -611,7 +611,7 @@ bool FastPlannerManager::flyToSafeRegion(bool is_static) {
   Eigen::Vector3d inner;
   geo_utils::findInterior(hp, inner);
   Eigen::Vector4d bh;
-  double time_now = (ros::Time::now() - local_data_.start_time_).toSec();
+  double time_now = (epic_ros::now() - local_data_.start_time_).seconds();
   Eigen::Matrix<double, 3, 4> iniState;
   Eigen::Vector3d dir =
       (inner - topo_graph_->odom_node_->center_.cast<double>()).normalized();
@@ -633,7 +633,7 @@ bool FastPlannerManager::flyToSafeRegion(bool is_static) {
         Eigen::Vector3d::Zero();
   }
   Eigen::Matrix<double, 3, 4> finState;
-  ros::Time hpoly_gen_end = ros::Time::now();
+  rclcpp::Time hpoly_gen_end = epic_ros::now();
   // iniState << topo_graph_->odom_node_->center_, local_data_.curr_vel_,
   // Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero();
   finState << inner, dir, Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero();
@@ -647,7 +647,7 @@ bool FastPlannerManager::flyToSafeRegion(bool is_static) {
     }
   }
   if (start_idx == -1) {
-    ROS_ERROR("current position not in corridor");
+    RCLCPP_ERROR(epic_ros::logger(), "current position not in corridor");
     return false;
   }
   if (start_idx != 0) {
@@ -655,7 +655,7 @@ bool FastPlannerManager::flyToSafeRegion(bool is_static) {
   }
   sfc_gen::shortCut(hPolys);
 
-  // ros::Duration(1.0).sleep();
+  // epic_ros::sleep(1.0);
 
   if (hPolys.size() < 2) {
     cout << "hPolys size < 2" << endl;
@@ -701,7 +701,7 @@ bool FastPlannerManager::flyToSafeRegion(bool is_static) {
     return false;
   }
   if (local_data_.minco_traj_.getPieceNum() > 0) {
-    // ROS_INFO_STREAM(
+    // RCLCPP_INFO_STREAM(epic_ros::logger(), 
     // "local_data_.minco_traj_.getPieceNum(): " <<
     // local_data_.minco_traj_.getPieceNum());
     gcopter_viz_->visualize(local_data_.minco_traj_,
@@ -711,7 +711,7 @@ bool FastPlannerManager::flyToSafeRegion(bool is_static) {
     std::cout << "traj empty!" << std::endl;
     return false;
   }
-  ros::Time optimize_end_stamp = ros::Time::now();
+  rclcpp::Time optimize_end_stamp = epic_ros::now();
   local_data_.traj_id_ += 1;
   local_data_.start_time_ = hpoly_gen_end;
   local_data_.start_pos_ = topo_graph_->odom_node_->center_.cast<double>();
@@ -719,8 +719,8 @@ bool FastPlannerManager::flyToSafeRegion(bool is_static) {
   return true;
 }
 
-void FastPlannerManager::polyTraj2ROSMsg(traj_utils::PolyTraj &poly_msg,
-                                         const ros::Time &start_time) {
+void FastPlannerManager::polyTraj2ROSMsg(traj_utils::msg::PolyTraj &poly_msg,
+                                         const rclcpp::Time &start_time) {
   Eigen::VectorXd durs = local_data_.minco_traj_.getDurations();
   int piece_num = local_data_.minco_traj_.getPieceNum();
   poly_msg.drone_id = 0;
@@ -744,8 +744,8 @@ void FastPlannerManager::polyTraj2ROSMsg(traj_utils::PolyTraj &poly_msg,
   }
 }
 
-void FastPlannerManager::polyYawTraj2ROSMsg(traj_utils::PolyTraj &poly_msg,
-                                            const ros::Time &start_time) {
+void FastPlannerManager::polyYawTraj2ROSMsg(traj_utils::msg::PolyTraj &poly_msg,
+                                            const rclcpp::Time &start_time) {
   Eigen::VectorXd durs = local_data_.minco_yaw_traj_.getDurations();
   int piece_num = local_data_.minco_yaw_traj_.getPieceNum();
   poly_msg.drone_id = 0;

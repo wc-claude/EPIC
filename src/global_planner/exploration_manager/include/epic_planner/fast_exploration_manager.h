@@ -17,7 +17,7 @@
 #include <opencv2/opencv.hpp>
 #include <pointcloud_topo/graph.h>
 #include <plan_manage/planner_manager.h>
-#include <ros/ros.h>
+#include <epic_ros/epic_ros.hpp>
 #include <vector>
 using Eigen::Vector3d;
 using std::shared_ptr;
@@ -40,7 +40,7 @@ public:
   ~FastExplorationManager();
   shared_ptr<ExplorationData> ed_;
   shared_ptr<ExplorationParam> ep_;
-  ros::Timer frontier_timer_;
+  rclcpp::TimerBase::SharedPtr frontier_timer_;
   FrontierManager::Ptr frontier_manager_ptr_;
   double goal_yaw;
 
@@ -48,13 +48,13 @@ public:
   // ViewpointForest::Ptr vps_forest_;
   double getPathCost(TopoNode::Ptr &n1, Eigen::Vector3d v1, float &yaw1, TopoNode::Ptr &n2, float &yaw2);
   double getPathCostWithoutTopo(TopoNode::Ptr &n1, Eigen::Vector3d v1, float &yaw1, TopoNode::Ptr &n2, float &yaw2);
-  void initialize(ros::NodeHandle &nh, FrontierManager::Ptr frt_manager,
+  void initialize(const rclcpp::Node::SharedPtr &nh, FrontierManager::Ptr frt_manager,
                   FastPlannerManager::Ptr planner_manager);
   int planGlobalPath(const Vector3d &pos, const Vector3d &vel);
   void solveLHK(Eigen::MatrixXd &cost_mat, vector<int> &indices);
 
-  void surfaceFrtCalllback(const ros::TimerEvent &e);
-  void goalCallback(const geometry_msgs::PoseStampedConstPtr &msg);
+  void surfaceFrtCalllback();
+  void goalCallback(const geometry_msgs::msg::PoseStamped::ConstSharedPtr &msg);
   void updateGoalNode();
 };
 

@@ -1,0 +1,9 @@
+# colcon / catkin workspaces
+/build/
+/install/
+/log/
+/devel/
+__pycache__/
+
+# Simulation maps (large downloads)
+/src/MARSIM/map_generator/resource/*.pcd

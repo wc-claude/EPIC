@@ -3,7 +3,7 @@
 
 #include <Eigen/Eigen>
 #include <vector>
-#include <ros/ros.h>
+#include <epic_ros/epic_ros.hpp>
 #include <gcopter/trajectory.hpp>
 #include <poly_traj/polynomial_traj.h>
 
@@ -16,7 +16,7 @@ public:
   PolynomialTraj global_traj_;
 
   double global_duration_;
-  ros::Time global_start_time_;
+  rclcpp::Time global_start_time_ = epic_ros::zeroTime();
   double local_start_time_, local_end_time_;
   double time_change_;
   double last_time_inc_;
@@ -35,7 +35,7 @@ struct LocalTrajData {
 
   int traj_id_;
   double duration_;
-  ros::Time start_time_;
+  rclcpp::Time start_time_ = epic_ros::zeroTime();
   Eigen::Vector3d start_pos_;
   Eigen::Vector3d curr_pos_;
   Eigen::Vector3d curr_vel_;
@@ -74,7 +74,7 @@ public:
     }
   }
 
-  // bool evaluate(const ros::Time& time, LocalTrajState& traj_state) {
+  // bool evaluate(const rclcpp::Time& time, LocalTrajState& traj_state) {
   //   if (traj1_.traj_id_ == 0) {
   //     // not receive traj yet
   //     return false;
@@ -86,7 +86,7 @@ public:
   //     traj2_.traj_id_ = 0;
   //   }
 
-  //   double t_cur = (time - traj1_.start_time_).toSec();
+  //   double t_cur = (time - traj1_.start_time_).seconds();
   //   if (t_cur < 0) {
   //     cout << "[Traj server]: invalid time." << endl;
   //     return false;

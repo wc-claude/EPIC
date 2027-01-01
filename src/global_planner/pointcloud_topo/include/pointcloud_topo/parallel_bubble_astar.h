@@ -13,16 +13,15 @@
 #include <map>
 #include <pcl/common/distances.h>
 #include <queue>
-#include <ros/console.h>
-#include <ros/ros.h>
+#include <epic_ros/epic_ros.hpp>
 #include <shared_mutex>
 #include <string>
 #include <thread>
 #include <lidar_map/lidar_map.h>
 #include <unordered_map>
 #include <unordered_set>
-#include <visualization_msgs/Marker.h>
-#include <visualization_msgs/MarkerArray.h>
+#include <visualization_msgs/msg/marker.hpp>
+#include <visualization_msgs/msg/marker_array.hpp>
 // #include <frontier_manager/frontier_manager.h>
 
 using namespace fast_planner;
@@ -55,7 +54,6 @@ public:
 
   typedef std::shared_ptr<ParallelBubbleAstar> Ptr;
 
-  ros::Publisher open_set_pub_;
   // FrontierManager::Ptr frontier_manager_;
   double resolution_, inv_resolution_, lambda_heu_, safe_distance_, tie_breaker_;
   int allocate_num_;
@@ -74,7 +72,7 @@ public:
   bool isNodeSafe(Node::Ptr node, const Eigen::Vector3f &bbox_min, const Eigen::Vector3f &bbox_max,
                   unordered_set<Eigen::Vector3i, v3i_hash> &safe_set, unordered_set<Eigen::Vector3i, v3i_hash> &danger_set);
 
-  void init(ros::NodeHandle &nh, const LIOInterface::Ptr &lidar_map);
+  void init(const rclcpp::Node::SharedPtr &nh, const LIOInterface::Ptr &lidar_map);
   void reset();
   bool collisionCheck_shortenPath(vector<Eigen::Vector3f> &path);
   // best_result = true: 启发式函数 = 1.0 * 欧氏距离

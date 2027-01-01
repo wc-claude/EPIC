@@ -17,14 +17,13 @@
 #include <pointcloud_topo/graph.h>
 #include <lidar_map/lidar_map.h>
 #include <queue>
-#include <ros/console.h>
-#include <ros/ros.h>
+#include <epic_ros/epic_ros.hpp>
 #include <shared_mutex>
 #include <string>
 #include <thread>
 #include <unordered_map>
-#include <visualization_msgs/Marker.h>
-#include <visualization_msgs/MarkerArray.h>
+#include <visualization_msgs/msg/marker.hpp>
+#include <visualization_msgs/msg/marker_array.hpp>
 using namespace Eigen;
 
 namespace fast_planner {
@@ -80,14 +79,16 @@ public:
 // };
 class BubbleVisualizer {
 public:
-  ros::NodeHandle nh_;
-  ros::Publisher spherePub, wayPointsPub, spherePub_debug_;
+  rclcpp::Node::SharedPtr nh_;
+  rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr spherePub;
+  rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr wayPointsPub;
+  rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr spherePub_debug_;
 
   BubbleVisualizer() {}
 
   ~BubbleVisualizer() {}
 
-  void init(ros::NodeHandle &nh);
+  void init(const rclcpp::Node::SharedPtr &nh);
   void visualize(const std::vector<GridNodePtr> &bubble_nodes_);
   void visualizeSingleBubble(BubblePtr &bubble, Vector3f color, bool clear_all);
 };
@@ -103,7 +104,7 @@ public:
 
   enum { REACH_END = 1, NO_PATH = 2, START_FAIL = 3, END_FAIL = 4, TIME_OUT = 5 };
 
-  void init(ros::NodeHandle &nh, const LIOInterface::Ptr &lidar_map);
+  void init(const rclcpp::Node::SharedPtr &nh, const LIOInterface::Ptr &lidar_map);
 
   void reset(double resolution);
   std::vector<Eigen::Vector3f> getPath();
@@ -174,7 +175,7 @@ public:
   TopoNode::Ptr createTopoNode(const Eigen::Vector3f &pose, const Eigen::Vector3f &curr_vel, bool connect_nei_region = true, bool nei_must_known = false,
                                bool is_odom_node = false);
   void removeTopoNode(TopoNode::Ptr node);
-  //   void init(ros::NodeHandle& nh, const LIOInterface::Ptr& lidar_map);
+  //   void init(const rclcpp::Node::SharedPtr &nh, const LIOInterface::Ptr& lidar_map);
   int search(const TopoNode::Ptr &start_node, const Vector3f &curr_vel, const TopoNode::Ptr &end_node, double max_time, std::vector<Eigen::Vector3f> &path);
   int topoSearch(const TopoNode::Ptr &start_node, const TopoNode::Ptr &end_node, double max_time, std::vector<Eigen::Vector3f> &path);
 };

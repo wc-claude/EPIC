@@ -79,7 +79,7 @@ void FrontierManager::generateTSPViewpoints(Eigen::Vector3f&center,  vector<Topo
   // 附近的+新生成的
   vector<ClusterInfo::Ptr> revp_clusters_vec; // revp: regenerate viewpoint
   revp_clusters_vec.insert(revp_clusters_vec.end(), revp_clusters_set.begin(), revp_clusters_set.end());
-  ros::Time t1 = ros::Time::now();
+  rclcpp::Time t1 = epic_ros::now();
   omp_set_num_threads(4);
   // clang-format off
   #pragma omp parallel for
@@ -87,8 +87,8 @@ void FrontierManager::generateTSPViewpoints(Eigen::Vector3f&center,  vector<Topo
   for (auto &cluster : revp_clusters_vec) {
     initClusterViewpoints(cluster);
   }
-  ros::Time t2 = ros::Time::now();
-  // cout << "init cluster viewpoint cost: " << (t2 - t1).toSec() * 1000 << "ms" << endl;
+  rclcpp::Time t2 = epic_ros::now();
+  // cout << "init cluster viewpoint cost: " << (t2 - t1).seconds() * 1000 << "ms" << endl;
 
   PointVector vp_centers;
   for (auto &cls : revp_clusters_vec) {
@@ -105,8 +105,8 @@ void FrontierManager::generateTSPViewpoints(Eigen::Vector3f&center,  vector<Topo
       clusters_can_be_searched_.push_back(cluster);
   }
 
-  ros::Time t3 = ros::Time::now();
-  // cout << "remove unreachable cluster cost: " << (t3 - t2).toSec() * 1000 << "ms" << endl;
+  rclcpp::Time t3 = epic_ros::now();
+  // cout << "remove unreachable cluster cost: " << (t3 - t2).seconds() * 1000 << "ms" << endl;
   // cout << "revp cluster size: " << revp_clusters_vec.size() << endl;
   // cout << "reab cluster size: " << clusters_can_be_searched_.size() << endl;
   // updateHalfSpaces(clusters_can_be_searched_);
@@ -143,8 +143,8 @@ void FrontierManager::generateTSPViewpoints(Eigen::Vector3f&center,  vector<Topo
     }
     return remove;
   });
-  ros::Time t4 = ros::Time::now();
-  // cout << "select best viewpoint cost: " << (t4 - t3).toSec() * 1000 << "ms" << endl;
+  rclcpp::Time t4 = epic_ros::now();
+  // cout << "select best viewpoint cost: " << (t4 - t3).seconds() * 1000 << "ms" << endl;
   // 重新topK
   vector<float> distance2odom2;
   vector<int> idx2;
@@ -166,6 +166,6 @@ void FrontierManager::generateTSPViewpoints(Eigen::Vector3f&center,  vector<Topo
     vp_node->yaw_ = tsp_clusters[idx2[i]]->best_vp_yaw_;
     viewpoints.push_back(vp_node);
   }
-  ROS_INFO("vp cluster cost: %fms  ,remove unreachable cost: %fms, select vp cost: %fms", (t2 - t1).toSec() * 1000, (t3 - t2).toSec() * 1000,
-           (t4 - t3).toSec() * 1000);
+  RCLCPP_INFO(epic_ros::logger(), "vp cluster cost: %fms  ,remove unreachable cost: %fms, select vp cost: %fms", (t2 - t1).seconds() * 1000, (t3 - t2).seconds() * 1000,
+           (t4 - t3).seconds() * 1000);
 }

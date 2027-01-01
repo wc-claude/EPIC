@@ -4,8 +4,8 @@
 #include <path_searching/bubble_astar.h>
 
 #include <plan_manage/plan_container.hpp>
-#include <ros/ros.h>
-#include <traj_utils/PolyTraj.h>
+#include <epic_ros/epic_ros.hpp>
+#include <traj_utils/msg/poly_traj.hpp>
 #include <lidar_map/lidar_map.h>
 #include <random>
 #include "gcopter/firi.hpp"
@@ -16,12 +16,12 @@
 #include "gcopter/voxel_map.hpp"
 #include "misc/visualizer.hpp"
 
-#include <geometry_msgs/PoseStamped.h>
-#include <nav_msgs/Odometry.h>
+#include <geometry_msgs/msg/pose_stamped.hpp>
+#include <nav_msgs/msg/odometry.hpp>
+#include <std_msgs/msg/int32.hpp>
 #include <pointcloud_topo/graph.h>
 #include <pointcloud_topo/graph_visualizer.hpp>
 #include <pointcloud_topo/parallel_bubble_astar.h>
-#include <tf/tf.h>
 
 namespace fast_planner {
 // Fast Planner Manager
@@ -32,7 +32,7 @@ struct GcopterConfig {
   double dilateRadiusSoft, dilateRadiusHard;
   double timeoutRRT;
   double maxVelMag;
-  double maxBdrMag;
+  double maxBdrMag = 10000.0; // as good as unlimited, for configs that do not set it
   double maxTiltAngle;
   double minThrust;
   double maxThrust;
@@ -53,30 +53,30 @@ struct GcopterConfig {
   double yaw_rho_vis;
   double yaw_time_fwd;
 
-  void init(const ros::NodeHandle &nh_priv) {
-    nh_priv.getParam("DilateRadiusSoft", dilateRadiusSoft);
-    nh_priv.getParam("DilateRadiusHard", dilateRadiusHard);
-    nh_priv.getParam("MaxVelMag", maxVelMag);
-    nh_priv.getParam("maxBdrMag", maxBdrMag);
-    nh_priv.getParam("MaxTiltAngle", maxTiltAngle);
-    nh_priv.getParam("MinThrust", minThrust);
-    nh_priv.getParam("MaxThrust", maxThrust);
-    nh_priv.getParam("VehicleMass", vehicleMass);
-    nh_priv.getParam("GravAcc", gravAcc);
-    nh_priv.getParam("HorizDrag", horizDrag);
-    nh_priv.getParam("VertDrag", vertDrag);
-    nh_priv.getParam("ParasDrag", parasDrag);
-    nh_priv.getParam("SpeedEps", speedEps);
-    nh_priv.getParam("WeightT", weightT);
-    nh_priv.getParam("WeightSafeT", WeightSafeT);
-    nh_priv.getParam("ChiVec", chiVec);
-    nh_priv.getParam("SmoothingEps", smoothingEps);
-    nh_priv.getParam("IntegralIntervs", integralIntervs);
-    nh_priv.getParam("RelCostTol", relCostTol);
-    nh_priv.getParam("MaxCorridorSize", corridor_size);
-    nh_priv.getParam("yaw_rho_vis", yaw_rho_vis);
-    nh_priv.getParam("yaw_max_vel", yaw_max_vel);
-    nh_priv.getParam("yaw_time_fwd", yaw_time_fwd);
+  void init(const rclcpp::Node::SharedPtr &nh_priv) {
+    epic_ros::getParam(nh_priv, "DilateRadiusSoft", dilateRadiusSoft);
+    epic_ros::getParam(nh_priv, "DilateRadiusHard", dilateRadiusHard);
+    epic_ros::getParam(nh_priv, "MaxVelMag", maxVelMag);
+    epic_ros::getParam(nh_priv, "maxBdrMag", maxBdrMag);
+    epic_ros::getParam(nh_priv, "MaxTiltAngle", maxTiltAngle);
+    epic_ros::getParam(nh_priv, "MinThrust", minThrust);
+    epic_ros::getParam(nh_priv, "MaxThrust", maxThrust);
+    epic_ros::getParam(nh_priv, "VehicleMass", vehicleMass);
+    epic_ros::getParam(nh_priv, "GravAcc", gravAcc);
+    epic_ros::getParam(nh_priv, "HorizDrag", horizDrag);
+    epic_ros::getParam(nh_priv, "VertDrag", vertDrag);
+    epic_ros::getParam(nh_priv, "ParasDrag", parasDrag);
+    epic_ros::getParam(nh_priv, "SpeedEps", speedEps);
+    epic_ros::getParam(nh_priv, "WeightT", weightT);
+    epic_ros::getParam(nh_priv, "WeightSafeT", WeightSafeT);
+    epic_ros::getParam(nh_priv, "ChiVec", chiVec);
+    epic_ros::getParam(nh_priv, "SmoothingEps", smoothingEps);
+    epic_ros::getParam(nh_priv, "IntegralIntervs", integralIntervs);
+    epic_ros::getParam(nh_priv, "RelCostTol", relCostTol);
+    epic_ros::getParam(nh_priv, "MaxCorridorSize", corridor_size);
+    epic_ros::getParam(nh_priv, "yaw_rho_vis", yaw_rho_vis);
+    epic_ros::getParam(nh_priv, "yaw_max_vel", yaw_max_vel);
+    epic_ros::getParam(nh_priv, "yaw_time_fwd", yaw_time_fwd);
   }
 };
 
@@ -90,10 +90,10 @@ public:
 
   bool planExploreTraj(const vector<Eigen::Vector3f> &path, bool is_static);
   bool flyToSafeRegion(bool is_static);
-  void polyTraj2ROSMsg(traj_utils::PolyTraj &poly_msg, const ros::Time &start_time);
-  void polyYawTraj2ROSMsg(traj_utils::PolyTraj &poly_msg, const ros::Time &start_time);
+  void polyTraj2ROSMsg(traj_utils::msg::PolyTraj &poly_msg, const rclcpp::Time &start_time);
+  void polyYawTraj2ROSMsg(traj_utils::msg::PolyTraj &poly_msg, const rclcpp::Time &start_time);
 
-  void initPlanModules(ros::NodeHandle &nh, ParallelBubbleAstar::Ptr &parallel_path_finder,
+  void initPlanModules(const rclcpp::Node::SharedPtr &nh, ParallelBubbleAstar::Ptr &parallel_path_finder,
                        TopoGraph::Ptr &graph);
 
   bool checkTrajCollision(double &collision_time);
@@ -101,8 +101,8 @@ public:
 
   bool YawTrajOpt(double &start_yaw, double &end_yaw, bool is_static, bool use_shorten_path);
   bool YawTrajwithoutOpt(double &start_yaw, double &end_yaw, bool is_static, bool use_shorten_path);
-  void goalCallback(const geometry_msgs::PoseStampedConstPtr &msg);
-  void posCallback(const nav_msgs::OdometryConstPtr &msg);
+  void goalCallback(const geometry_msgs::msg::PoseStamped::ConstSharedPtr &msg);
+  void posCallback(const nav_msgs::msg::Odometry::ConstSharedPtr &msg);
   bool YawInterpolationwithoutOpt(double &start, double &end, vector<double> &newYaw,
                                   vector<double> &newDur, double &CompT);
   void YawLookforward(const Trajectory<5> &pos_traj, double &start, double &end,
@@ -116,9 +116,9 @@ public:
   double start_yaw, end_yaw;
   double is_static_yaw = false;
 
-  ros::Subscriber goal_sub;
-  ros::Subscriber pos_sub;
-  ros::Publisher yaw_state_pub;
+  rclcpp::SubscriptionBase::SharedPtr goal_sub;
+  rclcpp::SubscriptionBase::SharedPtr pos_sub;
+  rclcpp::Publisher<std_msgs::msg::Int32>::SharedPtr yaw_state_pub;
 
   minco::MINCO_S3NU yaw_traj_opt_;
   LocalTrajData local_data_;
