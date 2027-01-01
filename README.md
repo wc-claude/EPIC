@@ -63,7 +63,7 @@ Please kindly star ⭐️ this project if it helps you. We take great efforts to
 
 ## 🛠️ Installation
 
-> This branch is a native **ROS 2** port. The original ROS 1 (Noetic) version is on `main`.
+> This is a native **ROS 2** port. The original ROS 1 (Noetic) version is on the `ros1` branch.
 
 ### Test Environment
 * Ubuntu 22.04
@@ -74,7 +74,7 @@ Please kindly star ⭐️ this project if it helps you. We take great efforts to
 
 #### Clone the repository and build
 ```bash
-git clone -b claude/ros2-humble https://github.com/wc-claude/EPIC.git
+git clone https://github.com/wc-claude/EPIC.git
 cd EPIC
 source /opt/ros/humble/setup.bash
 colcon build --symlink-install
